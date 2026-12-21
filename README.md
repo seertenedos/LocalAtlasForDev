@@ -1,16 +1,82 @@
 # LocalAtlasForDev
 
 Oversight for a local MongoDB 9 with Search, for development. Compose brings up MongoDB and mongot
-(`mongodb/mongodb-atlas-local`) and the LocalAtlas app, which will manage search indexes and show
-health, slow queries and index advice.
+(`mongodb/mongodb-atlas-local`) and the LocalAtlas app, which manages search indexes and shows
+health, slow queries and index advice: a small, local version of what the Atlas UI gives you.
+
+## Quick start
+
+You need Docker (Compose v2) with about 2 GB of free memory. Nothing else.
 
 ```
-docker compose up -d --build      # app at http://127.0.0.1:5080, mongod at 127.0.0.1:27017
+git clone https://github.com/seertenedos/LocalAtlasForDev.git
+cd LocalAtlasForDev
+docker compose up -d --build
+```
+
+Then open <http://127.0.0.1:5080>. The first start takes a minute or two while MongoDB initialises and
+mongot starts; the **Setup** page shows each step turning green. When it says "Everything is set up" you have
+a MongoDB 9 replica set with Search, ready for your application.
+
+Connect your application or Compass with:
+
+```
+mongodb://admin:devpassword@127.0.0.1:27017/?authSource=admin&directConnection=true
 ```
 
 Default credentials are `admin` / `devpassword`. To change them, the ports, the pinned version or the
 memory caps, copy `.env.example` to `.env` and edit it before the first `up` (the users are created once,
-when the data volume is new).
+when the data volume is new). Both ports are bound to loopback only. This is a development tool: do not
+expose it.
+
+Stop with `docker compose down`; add `-v` to delete the data and start over.
+
+### Skip the build: published image
+
+Every merge to `main` publishes `ghcr.io/seertenedos/localatlasfordev:edge`, and version tags publish
+`:X.Y.Z` and `:latest` (amd64 and arm64). To pull instead of building, put this in a
+`compose.override.yml` next to `compose.yml`:
+
+```yaml
+services:
+  app:
+    image: ghcr.io/seertenedos/localatlasfordev:latest
+    pull_policy: always
+    build: !reset null
+```
+
+If the package is private, run `docker login ghcr.io` first.
+
+## What is in the UI
+
+| Page | What it is for |
+| --- | --- |
+| Overview | mongot readiness, free disk and the mongot JVM, CPU and GC charts, kept in memory for an hour |
+| Setup | The setup steps and their status; retried until they pass |
+| Search indexes | List, create, edit and delete search and vector indexes with live status. Documents, size and lag per index |
+| Slow queries | Profiled queries grouped by shape, ranked by documents examined per document returned |
+| Index advice | Suggested indexes for wasteful queries, plus unused and redundant indexes |
+| Backups | Backup and restore, including search index definitions |
+
+Disk space matters more than it looks: mongot will not build search indexes once the disk is about 85% full,
+and the Overview and Search indexes pages warn before that.
+
+## Compass and mongosh
+
+Compass and mongosh connect with the string above and work for data browsing, queries and standard indexes.
+Managing **search** indexes from Compass is documented by MongoDB only for Atlas and Atlas CLI local
+deployments, so use the Search indexes page here (or `createSearchIndex` in mongosh, which works). See
+[docs/compass.md](docs/compass.md) for what was checked.
+
+## Tests
+
+`dotnet test LocalAtlas.slnx` runs the unit tests. CI also runs adapter integration tests and the Playwright
+end-to-end suite in `tests/e2e` against the real compose stack. To run the end-to-end suite yourself:
+
+```
+docker compose up -d --build
+cd tests/e2e && npm ci && npx playwright install chromium && npx playwright test
+```
 
 ## Setup checks
 

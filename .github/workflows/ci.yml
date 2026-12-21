@@ -122,14 +122,17 @@ jobs:
         run: |
           echo "--- java processes on the host (container processes are visible here)"
           ps -eo pid,args | grep -i '[j]ava' | cut -c1-600 || true
-          echo "--- container env"
+          echo "--- container env, and the environment of the mongot java process itself"
           docker compose exec -T mongod sh -c 'env | grep -i JAVA' || true
+          for pid in $(pgrep -f MongotCommunity); do
+            echo "pid $pid:"; sudo tr '\0' '\n' < /proc/$pid/environ | grep -iE 'JAVA|JDK' || echo "  no JAVA/JDK variables in the process environment"
+          done
           echo "--- mongot metrics"
           mongod_id=$(docker compose ps -q mongod)
           docker run --rm --network "container:$mongod_id" curlimages/curl -s http://localhost:9946/metrics > metrics.txt || true
           echo "metric lines: $(wc -l < metrics.txt)  families: $(grep -c '^# TYPE' metrics.txt || true)"
-          grep -E '^jvm_(memory|gc|threads)' metrics.txt | head -40 || true
-          grep -E '^# TYPE' metrics.txt | cut -d' ' -f3 | sort | head -150 || true
+          grep -E '^(jvm_|process_|system_)' metrics.txt | head -60 || true
+          grep -E '^# TYPE' metrics.txt | cut -d' ' -f3 | grep -vE '^mongot_' | head -80 || true
           echo "--- Compass signals"
           q() { docker compose exec -T mongod mongosh --quiet -u admin -p devpassword --authenticationDatabase admin --eval "$1"; }
           q 'try { printjson(db.adminCommand({atlasVersion:1})) } catch (e) { print("atlasVersion: " + e.message) }' || true
@@ -174,17 +177,23 @@ jobs:
           cache-dependency-path: tests/e2e/package-lock.json
       - name: Install Playwright
         working-directory: tests/e2e
+        env:
+          # The runner image is newer than Playwright knows about.
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu-24.04-x64
         run: |
           npm ci
           npx playwright install --with-deps chromium
       - name: End-to-end tests (Playwright)
         working-directory: tests/e2e
+        env:
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu-24.04-x64
         run: npx playwright test --trace off
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: playwright-report
           path: |
+            metrics.txt
             tests/e2e/playwright-report
             tests/e2e/test-results
           retention-days: 7
