@@ -115,16 +115,27 @@ jobs:
           echo "profiling level on new database: $level"; exit 1
       - name: Setup page renders
         run: curl -fsS http://127.0.0.1:5080/setup | grep -q "Setup"
-      # Records facts the design still lists as unverified. Informational only.
-      - name: Diagnostics (mongot heap, metrics, databases)
+      # Facts the design listed as unverified: is the mongot heap cap honoured, which metric names does a
+      # live mongot expose, and what do Compass's server-side checks see. Informational.
+      - name: Diagnostics (mongot heap, metrics, Compass signals)
         if: always()
         run: |
-          docker compose exec -T mongod sh -c 'for p in /proc/[0-9]*; do tr "\0" " " < $p/cmdline 2>/dev/null | grep -i java | cut -c1-400; done' || true
-          docker compose exec -T mongod sh -c 'curl -s localhost:9946/metrics' > metrics.txt || true
-          grep -iE "^jvm_memory_(max|used)_bytes.*heap|version|build" metrics.txt | head -20 || true
-          echo "metric families: $(grep -c '^# TYPE' metrics.txt || true)"
-          docker compose exec -T mongod mongosh --quiet -u admin -p devpassword --authenticationDatabase admin \
-            --eval 'db.adminCommand({listDatabases:1}).databases.map(d => d.name).join(", ")' || true
+          echo "--- java processes on the host (container processes are visible here)"
+          ps -eo pid,args | grep -i '[j]ava' | cut -c1-600 || true
+          echo "--- container env"
+          docker compose exec -T mongod sh -c 'env | grep -i JAVA' || true
+          echo "--- mongot metrics"
+          mongod_id=$(docker compose ps -q mongod)
+          docker run --rm --network "container:$mongod_id" curlimages/curl -s http://localhost:9946/metrics > metrics.txt || true
+          echo "metric lines: $(wc -l < metrics.txt)  families: $(grep -c '^# TYPE' metrics.txt || true)"
+          grep -E '^jvm_(memory|gc|threads)' metrics.txt | head -40 || true
+          grep -E '^# TYPE' metrics.txt | cut -d' ' -f3 | sort | head -150 || true
+          echo "--- Compass signals"
+          q() { docker compose exec -T mongod mongosh --quiet -u admin -p devpassword --authenticationDatabase admin --eval "$1"; }
+          q 'try { printjson(db.adminCommand({atlasVersion:1})) } catch (e) { print("atlasVersion: " + e.message) }' || true
+          q 'printjson(db.adminCommand({buildInfo:1}).versionArray)' || true
+          q 'const d=db.getSiblingDB("compass_check"); d.c.insertOne({a:1}); try { printjson(d.c.aggregate([{$listSearchIndexes:{}}]).toArray()) } catch (e) { print("listSearchIndexes: " + e.message) }' || true
+          q 'db.getSiblingDB("compass_check").dropDatabase().ok' || true
       - name: Home page renders
         run: curl -fsS http://127.0.0.1:5080/ | grep -q LocalAtlas
       - name: Search indexes page renders
@@ -155,6 +166,28 @@ jobs:
           [ "${seen:-}" = ok ] || { echo "the query never appeared on Slow queries"; exit 1; }
           curl -fsS http://127.0.0.1:5080/slow-queries | grep -q 'Collection scan'
           curl -fsS http://127.0.0.1:5080/index-advice | grep -q 'customerId: 1, total: -1'
+      # Playwright drives every page in a real browser against this same stack.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+      - name: Install Playwright
+        working-directory: tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: End-to-end tests (Playwright)
+        working-directory: tests/e2e
+        run: npx playwright test --trace off
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            tests/e2e/playwright-report
+            tests/e2e/test-results
+          retention-days: 7
       - name: Logs
         if: always()
         run: docker compose logs --no-color --tail 200
