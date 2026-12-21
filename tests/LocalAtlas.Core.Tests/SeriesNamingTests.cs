@@ -20,7 +20,9 @@ public class SeriesNamingTests
     [Theory]
     [InlineData("requests_total", true)]
     [InlineData("jvm_memory_used_bytes", false)]
-    [InlineData("x_total_count", false)]
+    [InlineData("x_total_count", true)]
+    [InlineData("gc_pause_seconds_sum", true)]
+    [InlineData("jvm_threads_live", false)]
     public void Counters_are_recognised_by_total_suffix(string name, bool expected)
         => Assert.Equal(expected, SeriesNaming.IsCounter(name));
 }

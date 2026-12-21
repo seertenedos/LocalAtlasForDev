@@ -132,6 +132,40 @@ public class MetricsCollectorTests
     }
 
     [Fact]
+    public async Task Priority_series_survive_the_cap_even_when_listed_last()
+    {
+        var (c, m, _, h, _) = Make();
+        m.Samples = Enumerable.Range(0, MetricsCollector.MaxMongotSeries + 50).Select(i => S($"g{i}", i))
+            .Append(S("process_cpu_usage", 0.5)).ToArray();
+        await c.CollectOnceAsync(default);
+        Assert.Single(h.Query("mongot:process_cpu_usage", T0.AddYears(-1)));
+    }
+
+    [Fact]
+    public async Task Admitted_series_keep_recording_after_order_changes()
+    {
+        var (c, m, _, h, t) = Make();
+        m.Samples = [S("a", 1)];
+        await c.CollectOnceAsync(default);
+        m.Samples = Enumerable.Range(0, MetricsCollector.MaxMongotSeries).Select(i => S($"x{i}", i)).Append(S("a", 2)).ToArray();
+        t.Advance(TimeSpan.FromSeconds(1));
+        await c.CollectOnceAsync(default);
+        Assert.Equal(2, h.Query("mongot:a", T0.AddYears(-1)).Count);
+    }
+
+    [Fact]
+    public async Task Counter_reset_records_a_rate_from_the_new_value()
+    {
+        var (c, m, _, h, t) = Make();
+        m.Samples = [S("r_total", 1000)];
+        await c.CollectOnceAsync(default);
+        t.Advance(TimeSpan.FromSeconds(10));
+        m.Samples = [S("r_total", 20)];
+        await c.CollectOnceAsync(default);
+        Assert.Equal(2.0, Last(h, "mongot:r_total/s"));
+    }
+
+    [Fact]
     public async Task Latest_snapshot_reflects_last_collection()
     {
         var (c, m, _, _, t) = Make();

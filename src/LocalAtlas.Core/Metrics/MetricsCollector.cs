@@ -16,7 +16,12 @@ public sealed class MetricsCollector
     private readonly IMetricHistory _history;
     private readonly TimeProvider _clock;
     private readonly CounterRateTracker _rates = new();
+    private readonly HashSet<string> _admitted = new();
     private volatile MetricsSnapshot? _latest;
+
+    /// <summary>Metric names the Overview charts; recorded before anything else so the cap never drops them.</summary>
+    public static readonly string[] PriorityNames =
+        ["jvm_memory_used_bytes", "process_cpu_usage", "jvm_threads_live", "jvm_gc_pause_seconds_count"];
 
     public MetricsCollector(IMongotClient mongot, IDiskSpaceProbe disk, IMetricHistory history, TimeProvider clock)
     {
@@ -61,14 +66,23 @@ public sealed class MetricsCollector
             return; // Metrics are best effort; readiness and disk are already recorded.
         }
 
-        var recorded = 0;
-        foreach (var sample in samples)
+        // Priority names first; a series, once admitted, keeps being recorded, and new ones are
+        // admitted only while there is room. This bounds history and rate-tracker memory.
+        foreach (var sample in samples.OrderBy(s => Array.IndexOf(PriorityNames, s.Name) is var i && i < 0 ? int.MaxValue : i))
         {
-            if (!double.IsFinite(sample.Value) || recorded >= MaxMongotSeries)
+            if (!double.IsFinite(sample.Value))
             {
                 continue;
             }
             var key = MetricNames.MongotPrefix + SeriesNaming.KeyFor(sample);
+            if (!_admitted.Contains(key))
+            {
+                if (_admitted.Count >= MaxMongotSeries)
+                {
+                    continue;
+                }
+                _admitted.Add(key);
+            }
             if (SeriesNaming.IsCounter(sample.Name))
             {
                 if (_rates.Observe(key, now, sample.Value) is { } rate)
@@ -80,7 +94,6 @@ public sealed class MetricsCollector
             {
                 _history.Record(key, sample.Value);
             }
-            recorded++;
         }
     }
 }

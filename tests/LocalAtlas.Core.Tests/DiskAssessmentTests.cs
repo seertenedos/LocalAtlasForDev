@@ -46,4 +46,12 @@ public class DiskAssessmentTests
     [Fact]
     public void Caveat_says_numbers_are_for_the_host_filesystem()
         => Assert.Contains("filesystem", DiskAssessment.Caveat);
+
+    [Fact]
+    public void Message_never_rounds_up_across_the_critical_threshold()
+    {
+        var a = DiskAssessment.Evaluate(new DiskUsage(10000, 1504)); // 84.96% used
+        Assert.Equal(DiskStatus.Warning, a.Status);
+        Assert.Contains("84.9%", a.Message);
+    }
 }

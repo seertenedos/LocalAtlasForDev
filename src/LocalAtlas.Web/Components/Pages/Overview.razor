@@ -47,24 +47,25 @@ else
                  Format="@(v => v >= 1 ? "yes" : "no")" Min="0" Max="1" />
     @foreach (var name in InterestingMongotSeries())
     {
-        <MetricChart Title="@name" Series="@name" Points="Points(name)" />
+        <MetricChart @key="name" Title="@name" Series="@name" Points="Points(name)" Format="@(name.Contains("bytes") ? Bytes : (v => v.ToString("0.##")))" />
     }
 </section>
 
 @code {
     private static readonly TimeSpan Window = TimeSpan.FromHours(1);
-    private static readonly string[] Wanted =
-        ["jvm_memory_used_bytes", "process_cpu_usage", "jvm_threads_live", "jvm_gc_pause_seconds_count"];
 
     private readonly CancellationTokenSource _cts = new();
 
     private IReadOnlyList<MetricPoint> Points(string series) => History.Query(series, Clock.GetUtcNow() - Window);
 
     private IEnumerable<string> InterestingMongotSeries() =>
-        History.SeriesNames
-            .Where(n => n.StartsWith(MetricNames.MongotPrefix, StringComparison.Ordinal)
-                        && Wanted.Any(w => n.StartsWith(MetricNames.MongotPrefix + w, StringComparison.Ordinal)))
-            .Take(8);
+        MetricsCollector.PriorityNames.SelectMany(w => History.SeriesNames
+            .Where(n => IsSeriesOf(n, MetricNames.MongotPrefix + w))
+            .Take(2));
+
+    private static bool IsSeriesOf(string series, string name) =>
+        series.StartsWith(name, StringComparison.Ordinal)
+        && (series.Length == name.Length || series[name.Length] is '{' or '/');
 
     internal static string DescribeReadiness(MongotReadiness r) => r switch
     {

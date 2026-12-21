@@ -13,5 +13,10 @@ public static class SeriesNaming
         return $"{sample.Name}{{{string.Join(',', labels)}}}";
     }
 
-    public static bool IsCounter(string name) => name.EndsWith("_total", StringComparison.Ordinal);
+    /// <summary>Cumulative series: Prometheus counters plus histogram/summary _count, _sum and _bucket.</summary>
+    public static bool IsCounter(string name) =>
+        name.EndsWith("_total", StringComparison.Ordinal)
+        || name.EndsWith("_count", StringComparison.Ordinal)
+        || name.EndsWith("_sum", StringComparison.Ordinal)
+        || name.EndsWith("_bucket", StringComparison.Ordinal);
 }

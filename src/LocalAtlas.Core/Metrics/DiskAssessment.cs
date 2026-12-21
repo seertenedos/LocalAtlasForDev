@@ -29,17 +29,18 @@ public static class DiskAssessment
         {
             return new(usage, DiskStatus.Unknown, "Disk size could not be determined.");
         }
-        var pct = usage.UsedPercent;
+        var pct = Math.Clamp(usage.UsedPercent, 0, 100);
+        var shown = Math.Floor(pct * 10) / 10; // truncate so the text never rounds across a threshold
         if (pct >= CriticalPercent)
         {
             return new(usage, DiskStatus.Critical,
-                $"Disk is {pct:0.#}% full. mongot stops building search indexes at about {CriticalPercent:0}%; new indexes stay PENDING until space is freed.");
+                $"Disk is {shown:0.#}% full. mongot stops building search indexes at about {CriticalPercent:0}%; new indexes stay PENDING until space is freed.");
         }
         if (pct >= WarningPercent)
         {
             return new(usage, DiskStatus.Warning,
-                $"Disk is {pct:0.#}% full. mongot stops building search indexes at about {CriticalPercent:0}%.");
+                $"Disk is {shown:0.#}% full. mongot stops building search indexes at about {CriticalPercent:0}%.");
         }
-        return new(usage, DiskStatus.Ok, $"Disk is {pct:0.#}% full.");
+        return new(usage, DiskStatus.Ok, $"Disk is {shown:0.#}% full.");
     }
 }

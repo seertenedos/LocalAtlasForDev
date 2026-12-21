@@ -23,14 +23,14 @@ public sealed class MetricsPollingService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(_options.PollInterval, _clock);
+        using var timer = new PeriodicTimer(_options.PollInterval > TimeSpan.Zero ? _options.PollInterval : new MetricsOptions().PollInterval, _clock);
         do
         {
             try
             {
                 await _collector.CollectOnceAsync(stoppingToken);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (!stoppingToken.IsCancellationRequested)
             {
                 _log.LogWarning(e, "Metrics collection failed; will retry");
             }
