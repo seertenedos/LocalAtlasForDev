@@ -17,11 +17,12 @@ public sealed class FakeBackupStore : IBackupStore
     public Exception? ImportError { get; set; }
     public BackupImportLimits? ImportLimits { get; private set; }
 
-    public Task<BackupManifest> ImportZipAsync(Stream zip, BackupImportLimits limits, CancellationToken ct)
+    public Task<BackupManifest> ImportZipAsync(Stream zip, BackupImportLimits limits, Func<BackupManifest, string?> validate, CancellationToken ct)
     {
         ImportLimits = limits;
         if (ImportError is not null) throw ImportError;
         var m = ImportResult ?? throw new InvalidOperationException("set ImportResult");
+        if (validate(m) is { } problem) throw new BackupImportException(problem);
         Saved[m.Id] = m;
         return Task.FromResult(m);
     }

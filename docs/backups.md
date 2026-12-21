@@ -45,7 +45,9 @@ colleague's), after which **Restore** loads it. Uploads are checked before anyth
 `backup.json` and `dump/<database>/<file>.gz` entries are accepted, any path that could leave the backup folder
 is refused, and the zip may be at most `LocalAtlas__Backups__MaxUploadMb` (default 4096 MB) and unpack to at
 most twice that. An upload keeps its backup id unless that id is taken. Unzipping a download into the backups
-folder by hand works too.
+folder by hand works too. The browser upload streams through the page's live connection, which is slow for
+zips of several GB, and no backup or restore can start meanwhile: for those, use
+`curl -H 'X-LocalAtlas: 1' -H 'Content-Type: application/zip' --data-binary @backup.zip http://localhost:5080/api/backups/upload`.
 
 Backups use the same disk as the database. mongot stops building search indexes at about 85% disk use, so the
 page warns from 80% and refuses to take a backup from 85%.

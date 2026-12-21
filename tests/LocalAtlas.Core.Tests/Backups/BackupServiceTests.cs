@@ -513,7 +513,7 @@ public class BackupServiceTests
     }
 
     [Fact]
-    public async Task An_upload_that_names_a_protected_database_is_removed_again()
+    public async Task An_upload_that_names_a_protected_database_is_refused_before_unpacking()
     {
         _store.ImportResult = Manifest("20261220-100000", databases: ["app", "admin"]);
 
@@ -522,6 +522,19 @@ public class BackupServiceTests
         Assert.False(outcome.Succeeded);
         Assert.Contains("admin", outcome.Summary);
         Assert.Empty(_store.Saved);
+    }
+
+    [Fact]
+    public async Task A_backup_with_a_search_index_outside_its_databases_is_never_restored()
+    {
+        Databases("app");
+        _store.Add(Manifest("20261220-100000", indexes: [new SavedSearchIndex("shop", "items", "default", SearchIndexType.Search, Dynamic)]));
+
+        var outcome = await _service.RestoreAsync("20261220-100000", false, Ct);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("outside its databases", outcome.Summary);
+        Assert.Empty(_tools.Runs);
     }
 
     [Fact]

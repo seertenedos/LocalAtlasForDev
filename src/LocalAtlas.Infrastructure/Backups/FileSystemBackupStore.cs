@@ -108,9 +108,14 @@ public sealed class FileSystemBackupStore(BackupOptions options) : IBackupStore
         return Task.FromResult(true);
     }
 
-    public async Task<BackupManifest> ImportZipAsync(Stream zip, BackupImportLimits limits, CancellationToken ct)
+    public async Task<BackupManifest> ImportZipAsync(Stream zip, BackupImportLimits limits, Func<BackupManifest, string?> validate, CancellationToken ct)
     {
         Directory.CreateDirectory(Root);
+        // Leftovers of an upload interrupted by a crash; only one operation runs at a time.
+        foreach (var leftover in Directory.GetFiles(Root, ".upload-*.zip"))
+        {
+            File.Delete(leftover);
+        }
         var upload = Path.Combine(Root, $".upload-{Guid.NewGuid():N}.zip");
         try
         {
@@ -127,7 +132,7 @@ public sealed class FileSystemBackupStore(BackupOptions options) : IBackupStore
             }
             using (archive)
             {
-                return await ImportArchiveAsync(archive, limits, ct);
+                return await ImportArchiveAsync(archive, limits, validate, ct);
             }
         }
         finally
@@ -136,7 +141,7 @@ public sealed class FileSystemBackupStore(BackupOptions options) : IBackupStore
         }
     }
 
-    private async Task<BackupManifest> ImportArchiveAsync(ZipArchive archive, BackupImportLimits limits, CancellationToken ct)
+    private async Task<BackupManifest> ImportArchiveAsync(ZipArchive archive, BackupImportLimits limits, Func<BackupManifest, string?> validate, CancellationToken ct)
     {
         if (archive.Entries.Count > limits.MaxEntries)
         {
@@ -151,6 +156,11 @@ public sealed class FileSystemBackupStore(BackupOptions options) : IBackupStore
 
         var manifestEntry = files.Single(f => f.Path == BackupZipLayout.ManifestName).Entry;
         var manifest = await ReadUploadedManifestAsync(manifestEntry, ct);
+        if (validate(manifest) is { } problem)
+        {
+            throw new BackupImportException($"{problem} Nothing was imported.");
+        }
+        manifest = BackupManifestRules.Normalize(manifest);
         var dumped = files.Select(f => f.Path!.Split('/')).Where(p => p[0] == DumpFolder).Select(p => p[1]).ToHashSet(StringComparer.Ordinal);
         var missing = manifest.Databases.Where(d => !BackupZipLayout.IsDatabaseName(d) || !dumped.Contains(d)).ToList();
         if (missing.Count > 0)
@@ -162,7 +172,7 @@ public sealed class FileSystemBackupStore(BackupOptions options) : IBackupStore
         var wanted = BackupIds.IsValid(top) ? top : manifest.Id;
         var id = BackupIds.IsValid(wanted) && !existing.Contains(wanted) && !Directory.Exists(Folder(wanted))
             ? wanted
-            : BackupIds.Next(BackupIds.IsValid(wanted) ? BackupIds.TryParseTime(wanted)!.Value : manifest.CreatedAt, existing.Concat(ExistingFolders()));
+            : BackupIds.Next(BackupIds.TryParseTime(wanted) ?? manifest.CreatedAt, existing.Concat(ExistingFolders()));
 
         var draft = await BeginAsync(id, ct);
         try
@@ -194,15 +204,16 @@ public sealed class FileSystemBackupStore(BackupOptions options) : IBackupStore
 
     private static async Task<BackupManifest> ReadUploadedManifestAsync(ZipArchiveEntry entry, CancellationToken ct)
     {
-        const int MaxManifestBytes = 32 * 1024 * 1024;
+        const int MaxManifestBytes = 2 * 1024 * 1024;
         try
         {
             await using var stream = entry.Open();
             using var buffer = new MemoryStream();
             await CopyLimitedAsync(stream, buffer, MaxManifestBytes, ct, "backup.json is too large.");
             buffer.Position = 0;
-            return await JsonSerializer.DeserializeAsync<BackupManifest>(buffer, Json, ct)
+            var manifest = await JsonSerializer.DeserializeAsync<BackupManifest>(buffer, Json, ct)
                 ?? throw new BackupImportException("backup.json is empty.");
+            return manifest.Note is { Length: > BackupService.MaxNoteLength } note ? manifest with { Note = note[..BackupService.MaxNoteLength] } : manifest;
         }
         catch (JsonException e)
         {
@@ -271,7 +282,7 @@ public sealed class FileSystemBackupStore(BackupOptions options) : IBackupStore
             await using var stream = File.OpenRead(path);
             var manifest = await JsonSerializer.DeserializeAsync<BackupManifest>(stream, Json, ct);
             // The folder name is the id, whatever the file says (a copied folder keeps working).
-            return manifest is null ? null : manifest with { Id = id };
+            return manifest is null ? null : BackupManifestRules.Normalize(manifest) with { Id = id };
         }
         catch (JsonException)
         {

@@ -43,7 +43,8 @@ public interface IBackupStore
     /// is free, else gives it the next free id for the same time. Throws <see cref="BackupImportException"/> when
     /// the zip breaks the layout or the limits; nothing is left behind then.
     /// </summary>
-    Task<BackupManifest> ImportZipAsync(Stream zip, BackupImportLimits limits, CancellationToken ct);
+    /// <paramref name="validate"/> returns why a manifest is unacceptable (or null); it runs before anything is unpacked.
+    Task<BackupManifest> ImportZipAsync(Stream zip, BackupImportLimits limits, Func<BackupManifest, string?> validate, CancellationToken ct);
 
     /// <summary>Writes the whole backup folder to the stream as a zip. False when there is no such backup.</summary>
     Task<bool> WriteZipAsync(string id, Stream destination, CancellationToken ct);

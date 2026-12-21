@@ -79,18 +79,11 @@ public sealed class BackupService(
             try
             {
                 Append("Checking and unpacking the uploaded zip");
-                manifest = await store.ImportZipAsync(zip, UploadLimits, ct);
+                manifest = await store.ImportZipAsync(zip, UploadLimits, m => BackupManifestRules.Problem(m, IsBackedUp), ct);
             }
             catch (BackupImportException e)
             {
                 return new BackupOutcome(BackupOperationKind.Import, false, e.Message, []);
-            }
-            var protectedDbs = manifest.Databases.Where(d => !IsBackedUp(d)).ToList();
-            if (protectedDbs.Count > 0)
-            {
-                await store.DeleteAsync(manifest.Id, ct);
-                return new BackupOutcome(BackupOperationKind.Import, false,
-                    $"The uploaded backup lists {string.Join(", ", protectedDbs)}, which this app never restores, so it was not kept.", []);
             }
             return new BackupOutcome(BackupOperationKind.Import, true,
                 $"Uploaded backup {manifest.Id} ({Plural(manifest.Databases.Count, "database")}, {Plural(manifest.Documents, "document")}, " +
@@ -262,11 +255,9 @@ public sealed class BackupService(
         {
             return new BackupOutcome(BackupOperationKind.Restore, false, $"There is no backup {id}.", [], id);
         }
-        var protectedDbs = manifest.Databases.Where(d => !IsBackedUp(d)).ToList();
-        if (protectedDbs.Count > 0)
+        if (BackupManifestRules.Problem(manifest, IsBackedUp) is { } problem)
         {
-            return new BackupOutcome(BackupOperationKind.Restore, false,
-                $"Backup {id} lists {string.Join(", ", protectedDbs)}, which this app never restores. Nothing was changed.", [], id);
+            return new BackupOutcome(BackupOperationKind.Restore, false, $"{problem} Nothing was changed.", [], id);
         }
         var missing = manifest.Databases.Where(d => !store.HasDump(id, d)).ToList();
         if (missing.Count > 0)

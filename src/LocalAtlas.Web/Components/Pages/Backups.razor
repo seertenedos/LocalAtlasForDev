@@ -19,7 +19,7 @@
         <button class="si-btn si-primary" id="bk-create" @onclick="CreateAsync" disabled="@Busy">Back up now</button>
         <label class="si-btn bk-upload @(Busy ? "bk-disabled" : "")" title="Add a backup zip downloaded from this page">
             Upload…
-            <InputFile id="bk-upload" accept=".zip,application/zip" OnChange="UploadAsync" disabled="@Busy" />
+            <InputFile @key="_uploadKey" id="bk-upload" accept=".zip,application/zip" OnChange="UploadAsync" disabled="@Busy" />
         </label>
     </div>
 </div>
@@ -186,6 +186,7 @@ else
     private string? _deleteId;
     private bool _backupFirst = true;
     private bool _submitting;
+    private int _uploadKey; // a fresh InputFile after each upload, so picking the same file again works
 
     private bool Busy => _submitting || Service.Current is not null;
 
@@ -250,8 +251,15 @@ else
             return new BackupOutcome(BackupOperationKind.Import, false,
                 $"{file.Name} is {DisplayFormat.Bytes(file.Size)}, more than the {DisplayFormat.Bytes(max)} this app accepts.", []);
         }
-        await using var stream = file.OpenReadStream(max);
-        return await Service.ImportAsync(stream, CancellationToken.None);
+        try
+        {
+            await using var stream = file.OpenReadStream(max);
+            return await Service.ImportAsync(stream, CancellationToken.None);
+        }
+        finally
+        {
+            _uploadKey++;
+        }
     });
 
     private Task RestoreAsync(string id) => RunAsync(async () =>
