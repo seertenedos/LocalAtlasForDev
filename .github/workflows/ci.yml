@@ -127,6 +127,18 @@ jobs:
             --eval 'db.adminCommand({listDatabases:1}).databases.map(d => d.name).join(", ")' || true
       - name: Home page renders
         run: curl -fsS http://127.0.0.1:5080/ | grep -q LocalAtlas
+      - name: Search indexes page renders
+        run: curl -fsS http://127.0.0.1:5080/search-indexes | grep -q "Search indexes"
+      # The runner's own dotnet was removed above to free disk, so install the SDK elsewhere.
+      - uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: 11.0.x
+      - name: Integration tests against the running stack
+        env:
+          LOCALATLAS_IT_MONGO: mongodb://admin:devpassword@127.0.0.1:27017/?directConnection=true&authSource=admin
+        run: dotnet test tests/LocalAtlas.Infrastructure.Tests -c Release --filter "Category=Integration" --logger "console;verbosity=normal"
       - name: Logs
         if: always()
         run: docker compose logs --no-color --tail 200
