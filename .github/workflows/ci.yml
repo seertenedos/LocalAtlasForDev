@@ -57,6 +57,30 @@ jobs:
           LOCALATLAS_INTEGRATION: "1"
         run: dotnet test tests/LocalAtlas.Infrastructure.Tests -c Release --logger "console;verbosity=normal"
 
+  # Does the atlas-local image honour JDK_JAVA_OPTIONS for mongot's heap? Run it with a 256 MiB cap
+  # (the image's own default is 512 MiB) and read the heap ceiling mongot reports about itself.
+  mongot-heap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Start atlas-local with a 256 MiB heap cap
+        run: |
+          docker run -d --name heap -e MONGODB_INITDB_ROOT_USERNAME=admin -e MONGODB_INITDB_ROOT_PASSWORD=devpassword \
+            -e JDK_JAVA_OPTIONS="-Xms256m -Xmx256m" mongodb/mongodb-atlas-local:9.0.9
+      - name: Read the heap ceiling from mongot
+        run: |
+          for i in $(seq 1 60); do
+            max=$(docker run --rm --network container:heap curlimages/curl -s http://localhost:9946/metrics 2>/dev/null \
+              | grep '^mongot_jvm_gc_max_data_size_bytes' | awk '{print $2}')
+            [ -n "$max" ] && break
+            sleep 3
+          done
+          echo "mongot_jvm_gc_max_data_size_bytes = ${max:-none}"
+          docker exec heap sh -c 'env | grep -i JAVA' || true
+          [ "$max" = "2.68435456E8" ] && echo "heap cap honoured" || { echo "heap cap NOT honoured"; exit 1; }
+      - if: always()
+        run: docker logs heap 2>&1 | tail -20; docker rm -f heap
+
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 25

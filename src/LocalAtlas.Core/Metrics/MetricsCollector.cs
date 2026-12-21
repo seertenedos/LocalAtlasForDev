@@ -19,9 +19,13 @@ public sealed class MetricsCollector
     private readonly HashSet<string> _admitted = new();
     private volatile MetricsSnapshot? _latest;
 
-    /// <summary>Metric names the Overview charts; recorded before anything else so the cap never drops them.</summary>
+    /// <summary>
+    /// Metric names the Overview charts; recorded before anything else so the cap never drops them.
+    /// Names as a live mongot 1.80 exposes them (verified against the compose stack in CI): all carry a
+    /// <c>mongot_</c> prefix, and mongot has no thread-count gauge.
+    /// </summary>
     public static readonly string[] PriorityNames =
-        ["jvm_memory_used_bytes", "process_cpu_usage", "jvm_threads_live", "jvm_gc_pause_seconds_count"];
+        ["mongot_jvm_memory_used_bytes", "mongot_process_cpu_usage", "mongot_system_load_average_1m", "mongot_jvm_gc_pause_seconds_count"];
 
     public MetricsCollector(IMongotClient mongot, IDiskSpaceProbe disk, IMetricHistory history, TimeProvider clock)
     {
