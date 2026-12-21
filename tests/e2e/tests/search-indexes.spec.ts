@@ -17,6 +17,7 @@ test.afterAll(async () => {
 });
 
 test('create, wait for READY, edit and delete a search index', async ({ page }) => {
+  test.setTimeout(180_000);
   await page.goto('/search-indexes');
   await expect(page.locator('#si-loading')).toBeHidden();
 
@@ -32,7 +33,7 @@ test('create, wait for READY, edit and delete a search index', async ({ page }) 
   const row = page.locator(`tr[data-index="${db}.${coll}/${name}"]`);
   await expect(row).toBeVisible();
   // mongot builds it, the page refreshes on its own.
-  await expect(row.locator('.si-badge')).toHaveText('READY', { timeout: 90_000 });
+  await expect(row.locator('.si-badge')).toHaveText('READY', { timeout: 60_000 });
   await expect(row).toContainText('Yes');
 
   // The index really answers $search.
@@ -49,7 +50,7 @@ test('create, wait for READY, edit and delete a search index', async ({ page }) 
   await expect(page.locator('#si-save')).toBeEnabled();
   await page.locator('#si-save').click();
   await expect(page.locator('#si-message')).toContainText(`Saved ${name}`);
-  await expect(row.locator('.si-badge')).toHaveText('READY', { timeout: 90_000 });
+  await expect(row.locator('.si-badge')).toHaveText('READY', { timeout: 60_000 });
 
   // Delete asks first.
   await row.locator('[data-action="delete"]').click();

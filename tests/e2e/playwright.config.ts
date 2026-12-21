@@ -7,12 +7,15 @@ export default defineConfig({
   // One stack, shared state (search indexes, profiler): run the files in order, one at a time.
   workers: 1,
   fullyParallel: false,
-  timeout: 120_000,
-  expect: { timeout: 20_000 },
+  // Fail fast: a page that cannot connect should not hold the run for minutes.
+  timeout: 45_000,
+  expect: { timeout: 10_000 },
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: process.env.LOCALATLAS_BASE_URL ?? 'http://127.0.0.1:5080',
+    navigationTimeout: 10_000,
+    actionTimeout: 10_000,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

@@ -28,12 +28,13 @@ test.afterAll(async () => {
 });
 
 test('capture every page', async ({ page }) => {
+  test.setTimeout(180_000);
   const shot = (name: string) => page.screenshot({ path: `screenshots/${name}.png`, fullPage: true });
 
   await page.goto('/search-indexes');
-  await expect(page.locator('tr[data-index] .si-badge')).toHaveCount(2, { timeout: 60_000 });
-  await expect(page.locator('tr[data-index] .si-badge').first()).toHaveText('READY', { timeout: 90_000 });
-  await expect(page.locator('tr[data-index] .si-badge').nth(1)).toHaveText('READY', { timeout: 90_000 });
+  await expect(page.locator(`tr[data-index^="${db}."] .si-badge`)).toHaveCount(2, { timeout: 30_000 });
+  await expect(page.locator(`tr[data-index^="${db}."] .si-badge`).first()).toHaveText('READY', { timeout: 60_000 });
+  await expect(page.locator(`tr[data-index^="${db}."] .si-badge`).nth(1)).toHaveText('READY', { timeout: 60_000 });
   await page.waitForTimeout(6000);
   await shot('search-indexes');
   await page.locator('#si-new').click();
