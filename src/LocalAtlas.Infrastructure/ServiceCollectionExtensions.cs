@@ -1,8 +1,10 @@
 using LocalAtlas.Core.Metrics;
 using LocalAtlas.Core.Ports;
+using LocalAtlas.Core.Search;
 using LocalAtlas.Infrastructure.Metrics;
 using LocalAtlas.Infrastructure.Mongo;
 using LocalAtlas.Infrastructure.Mongot;
+using LocalAtlas.Infrastructure.Search;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MongoDB.Driver;
@@ -24,11 +26,15 @@ public static class ServiceCollectionExtensions
         // One client for the app's lifetime, as the driver recommends. Creating it does not connect.
         services.TryAddSingleton<IMongoClient>(sp => new MongoClient(sp.GetRequiredService<MongoOptions>().ToClientSettings()));
 
+        services.AddSingleton<ISearchIndexCatalog, MongoSearchIndexCatalog>();
+        // dbStats reports the filesystem mongod writes to, which is what mongot's disk limit watches.
+        services.AddSingleton<IDiskSpaceProbe, MongoDiskUsageProbe>();
+        services.AddSingleton<SearchIndexManager>();
+
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IMetricHistory>(sp =>
             new InMemoryMetricHistory(TimeSpan.FromHours(6), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(metrics ?? new MetricsOptions());
-        services.AddSingleton<IDiskSpaceProbe, DriveInfoDiskProbe>();
         services.AddSingleton<MetricsCollector>();
         services.AddHostedService<MetricsPollingService>();
         return services;
