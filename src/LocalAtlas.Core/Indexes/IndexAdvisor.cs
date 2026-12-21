@@ -88,6 +88,9 @@ public static class IndexAdvisor
         var covering = existing.FirstOrDefault(i => Covers(i, equality, sortPart, range));
         if (covering is not null) return new IndexAdvice.Covered(covering.Name);
 
+        var hidden = existing.FirstOrDefault(i => i.Hidden && Covers(i with { Hidden = false }, equality, sortPart, range));
+        if (hidden is not null) return new IndexAdvice.CoveredByHidden(hidden.Name);
+
         var plan = IndexPlan.From(equality.Select(f => new IndexKey(f, "1")), sortPart, range.Select(f => new IndexKey(f, "1")));
         var why = string.Join("; ", new[]
         {

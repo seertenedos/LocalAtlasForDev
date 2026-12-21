@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using LocalAtlas.Core.Indexes;
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
 using LocalAtlas.Core.Setup;
@@ -34,6 +35,7 @@ builder.Services.AddSingleton<SlowQueryLog>();
 builder.Services.AddSingleton(sp => new SlowQueryMonitor(
     sp.GetRequiredService<IMongoAdmin>(), sp.GetRequiredService<SlowQueryLog>(), sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddHostedService<SlowQueryPoller>();
+builder.Services.AddSingleton<IndexChanger>();
 
 var app = builder.Build();
 

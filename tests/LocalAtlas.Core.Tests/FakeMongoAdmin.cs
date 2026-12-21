@@ -1,3 +1,4 @@
+using LocalAtlas.Core.Indexes;
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
 using MongoDB.Bson;
@@ -33,6 +34,9 @@ public sealed class FakeMongoAdmin : IMongoAdmin
         if (Failure is not null) throw Failure;
     }
 
+    /// <summary>When set, the next index listing waits for it, then returns what was there when it was asked.</summary>
+    public TaskCompletionSource? SlowIndexStats { get; set; }
+
     public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken ct)
     {
         ThrowIfFailing();
@@ -57,10 +61,45 @@ public sealed class FakeMongoAdmin : IMongoAdmin
         return Task.FromResult<IReadOnlyList<BsonDocument>>(entries);
     }
 
-    public Task<IReadOnlyList<BsonDocument>> GetIndexStatsAsync(string database, string collection, CancellationToken ct)
+    public async Task<IReadOnlyList<BsonDocument>> GetIndexStatsAsync(string database, string collection, CancellationToken ct)
     {
         ThrowIfFailing();
-        return Task.FromResult<IReadOnlyList<BsonDocument>>(IndexStats.GetValueOrDefault($"{database}.{collection}", []));
+        var stats = IndexStats.GetValueOrDefault($"{database}.{collection}", []).Select(i => i.DeepClone().AsBsonDocument).ToList();
+        if (SlowIndexStats is { } slow)
+        {
+            SlowIndexStats = null;
+            await slow.Task;
+        }
+        return stats;
+    }
+
+    /// <summary>Thrown by the calls that change an index, while reads keep working.</summary>
+    public Exception? ChangeFailure { get; set; }
+
+    /// <summary>When set, an index build waits for it.</summary>
+    public TaskCompletionSource? Building { get; set; }
+
+    public async Task CreateIndexAsync(string database, string collection, string name, IReadOnlyList<IndexKey> keys, CancellationToken ct)
+    {
+        ThrowIfFailing();
+        if (Building is { } building) await building.Task;
+        if (ChangeFailure is not null) throw ChangeFailure;
+        var key = new BsonDocument(keys.Select(k => new BsonElement(k.Field, int.Parse(k.Kind))));
+        IndexStats[$"{database}.{collection}"].Add(new BsonDocument
+        {
+            ["name"] = name, ["key"] = key, ["accesses"] = new BsonDocument { ["ops"] = 0L, ["since"] = DateTime.UnixEpoch },
+            ["spec"] = new BsonDocument { ["key"] = key, ["name"] = name },
+        });
+    }
+
+    public Task SetIndexHiddenAsync(string database, string collection, string name, bool hidden, CancellationToken ct)
+    {
+        ThrowIfFailing();
+        if (ChangeFailure is not null) throw ChangeFailure;
+        var index = IndexStats[$"{database}.{collection}"].Single(i => i["name"] == name);
+        index["spec"]["hidden"] = hidden;
+        index["accesses"]["ops"] = 0L;
+        return Task.CompletedTask;
     }
 
     public Task<ProfilingStatus> GetProfilingStatusAsync(string database, CancellationToken ct) =>

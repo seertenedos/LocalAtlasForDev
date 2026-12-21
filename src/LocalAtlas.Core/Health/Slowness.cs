@@ -170,7 +170,7 @@ public static class Slowness
         };
         return Warning($"A query scans {worst.Shape.Database}.{worst.Shape.Collection} without an index",
             $"{worst.Shape.Summary} read {DisplayFormat.Count(worst.DocsExamined)} documents to return {DisplayFormat.Count(worst.Returned)} " +
-            $"in {DisplayFormat.Count(worst.Executions)} {(worst.Executions == 1 ? "run" : "runs")}.{others}",
+            $"in {DisplayFormat.Count(worst.Executions)} {(worst.Executions == 1 ? "run" : "runs")}. It leaves this list once it runs with an index.{others}",
             "/index-advice", "Index advice");
     }
 

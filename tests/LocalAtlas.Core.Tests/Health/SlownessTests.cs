@@ -202,7 +202,7 @@ public class SlownessTests
         _log.Add(ProfileFixtures.Find("""{"c":1}""", docs: 100, returned: 5));
         var problem = Assert.Single(Find());
         Assert.Equal("A query scans shop.orders without an index", problem.Title);
-        Assert.Equal("""find {"b":"?"} read 2,000 documents to return 10 in 1 run. 2 other queries also scan a collection.""", problem.Detail);
+        Assert.Equal("""find {"b":"?"} read 2,000 documents to return 10 in 1 run. It leaves this list once it runs with an index. 2 other queries also scan a collection.""", problem.Detail);
         Assert.Equal("/index-advice", problem.Href);
     }
 

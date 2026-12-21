@@ -59,7 +59,7 @@ New GitHub packages are private until the owner makes them public; if the pull i
 | Setup | The setup steps and their status; retried until they pass |
 | Search indexes | List, create, edit and delete search and vector indexes with live status. Documents, size and lag per index |
 | Slow queries | Profiled queries grouped by shape, ranked by documents examined per document returned |
-| Index advice | Suggested indexes for wasteful queries, plus unused and redundant indexes |
+| Index advice | Suggested indexes for wasteful queries, which you can create with one click, plus unused and redundant indexes, which you can hide to try doing without |
 | Backups | Backup and restore, including search index definitions |
 
 Disk space matters more than it looks: mongot will not build search indexes once the disk is about 85% full,
