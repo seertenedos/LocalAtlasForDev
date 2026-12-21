@@ -34,19 +34,19 @@ Stop with `docker compose down`; add `-v` to delete the data and start over.
 
 ### Skip the build: published image
 
-Every merge to `main` publishes `ghcr.io/seertenedos/localatlasfordev:edge`, and version tags publish
-`:X.Y.Z` and `:latest` (amd64 and arm64). To pull instead of building, put this in a
-`compose.override.yml` next to `compose.yml`:
+Every merge to `main` publishes `ghcr.io/seertenedos/localatlasfordev:edge`, and release tags (`vX.Y.Z`)
+publish `:X.Y.Z` and `:latest` (amd64 and arm64). Until the first release tag exists, use `:edge`. To pull
+instead of building (needs Compose 2.24 or newer), put this in a `compose.override.yml` next to `compose.yml`:
 
 ```yaml
 services:
   app:
-    image: ghcr.io/seertenedos/localatlasfordev:latest
+    image: ghcr.io/seertenedos/localatlasfordev:edge
     pull_policy: always
     build: !reset null
 ```
 
-If the package is private, run `docker login ghcr.io` first.
+New GitHub packages are private until the owner makes them public; if the pull is denied, run `docker login ghcr.io` with a token that can read packages.
 
 ## What is in the UI
 
@@ -78,6 +78,9 @@ end-to-end suite in `tests/e2e` against the real compose stack. To run the end-t
 docker compose up -d --build
 cd tests/e2e && npm ci && npx playwright install chromium && npx playwright test
 ```
+
+The suite writes to the running stack: it creates and drops the `e2e_ui`, `e2e_queries` and `shop_demo` databases,
+turns on profiling there and clears the Slow queries history. Run it against a throwaway stack, not one you use.
 
 ## Setup checks
 

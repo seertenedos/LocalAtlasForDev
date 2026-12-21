@@ -8,7 +8,12 @@ test.beforeAll(async () => {
     const d = c.db(db);
     await d.collection('orders').drop().catch(() => {});
     await d.collection('orders').insertMany(Array.from({ length: 500 }, (_, i) => ({ customerId: i % 25, total: i })));
-    await d.command({ profile: 2 });
+    // The app turns profiling on for new databases and may recreate system.profile while doing so;
+    // wait for that to settle instead of racing it.
+    for (let i = 0; i < 20; i++) {
+      if ((await d.command({ profile: -1 })).was === 2) break;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
     await d.collection('orders').find({ customerId: 7 }).sort({ total: -1 }).toArray();
   });
 });

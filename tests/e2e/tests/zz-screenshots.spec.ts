@@ -17,7 +17,10 @@ test.beforeAll(async () => {
     await d.collection('orders').insertMany(Array.from({ length: 800 }, (_, i) => ({ customerId: i % 40, status: i % 3 ? 'paid' : 'open', total: i })));
     await d.collection('products').createSearchIndex({ name: 'products_text', definition: { mappings: { dynamic: true } } });
     await d.collection('products').createSearchIndex({ name: 'products_name', definition: { mappings: { dynamic: false, fields: { name: { type: 'string' } } } } });
-    await d.command({ profile: 2 });
+    for (let i = 0; i < 20; i++) {
+      if ((await d.command({ profile: -1 })).was === 2) break;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
     await d.collection('orders').find({ customerId: 7, status: 'paid' }).sort({ total: -1 }).toArray();
     await d.collection('orders').find({ status: 'open' }).sort({ total: 1 }).limit(20).toArray();
   });
