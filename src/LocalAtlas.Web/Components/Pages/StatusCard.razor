@@ -1,0 +1,25 @@
+@* One figure at the top of the Overview, linking to the page with the details. The state is always written out as
+   well as coloured. *@
+<a class="status-card status-@State.ToString().ToLowerInvariant()" href="@Href" data-card="@Name" data-state="@State">
+    <span class="status-name">@Name</span>
+    <strong><span class="status-icon" aria-hidden="true">@Icon</span> @Headline</strong>
+    <span class="status-detail">@Detail</span>
+</a>
+
+@code {
+    public enum Level { Waiting, Good, Warning, Bad }
+
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter, EditorRequired] public Level State { get; set; }
+    [Parameter, EditorRequired] public string Headline { get; set; } = "";
+    [Parameter] public string Detail { get; set; } = "";
+    [Parameter, EditorRequired] public string Href { get; set; } = "";
+
+    private string Icon => State switch
+    {
+        Level.Good => "✓",
+        Level.Warning => "!",
+        Level.Bad => "✕",
+        _ => "…",
+    };
+}

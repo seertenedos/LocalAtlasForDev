@@ -1,12 +1,20 @@
 @page "/"
 @rendermode InteractiveServer
 @implements IDisposable
+@using LocalAtlas.Core.Health
 @using LocalAtlas.Core.Metrics
 @using LocalAtlas.Core.Models
 @using LocalAtlas.Core.Ports
+@using LocalAtlas.Core.Queries
+@using LocalAtlas.Core.Resources
+@using LocalAtlas.Core.Search
+@using LocalAtlas.Core.Setup
 @inject MetricsCollector Collector
+@inject DatabaseHealthMonitor Health
+@inject ResourceUsageMonitor Resources
+@inject SetupState Setup
+@inject SlowQueryMonitor Queries
 @inject IMetricHistory History
-@inject TimeProvider Clock
 
 <PageTitle>Overview · LocalAtlas</PageTitle>
 
@@ -15,75 +23,141 @@
 
 @{
     var snap = Collector.Latest;
+    var health = Health.Latest;
+    var usage = Resources.Latest;
+    var attention = Attention.From(Setup.Steps, Queries.Snapshot());
 }
-@if (snap is null)
-{
-    <p>Waiting for the first poll...</p>
-}
-else
-{
-    <section class="status-row">
-        <p>Search engine (mongot): <strong>@DescribeReadiness(snap.Readiness)</strong></p>
-        @if (snap.Disk is { } disk)
+
+<section class="status-cards" aria-label="Status">
+    @if (health is null)
+    {
+        <StatusCard Name="Database" State="StatusCard.Level.Waiting" Headline="Checking" Href="/setup" />
+    }
+    else if (health.Counters is { } c)
+    {
+        <StatusCard Name="Database" State="StatusCard.Level.Good" Headline="Running" Href="/setup"
+                    Detail="@($"{DisplayFormat.Count(c.Connections)} connections{(c.Uptime is { } up ? $", up {Uptime(up)}" : "")}")" />
+    }
+    else
+    {
+        <StatusCard Name="Database" State="StatusCard.Level.Bad" Headline="Not answering" Detail="@health.Error" Href="/setup" />
+    }
+
+    @if (snap is null)
+    {
+        <StatusCard Name="Search" State="StatusCard.Level.Waiting" Headline="Checking" Href="/search-indexes" />
+        <StatusCard Name="Disk" State="StatusCard.Level.Waiting" Headline="Checking" Href="/#resources" />
+    }
+    else
+    {
+        var (level, headline, detail) = Search(snap.Readiness, usage?.Mongot);
+        <StatusCard Name="Search" State="level" Headline="@headline" Detail="@detail" Href="/search-indexes" />
+        @if (snap.Disk is { Status: not DiskStatus.Unknown } disk)
         {
-            <p class="disk-@disk.Status.ToString().ToLowerInvariant()" data-disk-status="@disk.Status">
-                <strong>Disk:</strong> @Bytes(disk.Usage.FreeBytes) free of @Bytes(disk.Usage.TotalBytes). @disk.Message
-            </p>
+            <StatusCard Name="Disk" State="DiskLevel(disk.Status)" Href="/#resources"
+                        Headline="@($"{ChartLayout.Format(disk.Usage.UsedPercent, ChartUnit.Percent)} used")"
+                        Detail="@(disk.Status == DiskStatus.Ok
+                            ? $"{DisplayFormat.Bytes(disk.Usage.FreeBytes)} free of {DisplayFormat.Bytes(disk.Usage.TotalBytes)}"
+                            : disk.Message)" />
         }
         else
         {
-            <p data-disk-status="Unknown"><strong>Disk:</strong> unavailable.</p>
+            <StatusCard Name="Disk" State="StatusCard.Level.Waiting" Headline="Unknown" Detail="The disk size could not be read" Href="/#resources" />
         }
-    </section>
-}
-
-<p class="disk-caveat"><small>@DiskAssessment.Caveat</small></p>
-
-<section class="charts">
-    <MetricChart Title="Disk used" Series="@MetricNames.DiskUsedPercent" Points="Points(MetricNames.DiskUsedPercent)"
-                 Format="@(v => $"{v:0.#}%")" Min="0" Max="100" />
-    <MetricChart Title="Disk free" Series="@MetricNames.DiskFreeBytes" Points="Points(MetricNames.DiskFreeBytes)"
-                 Format="Bytes" />
-    <MetricChart Title="mongot ready" Series="@MetricNames.MongotReady" Points="Points(MetricNames.MongotReady)"
-                 Format="@(v => v >= 1 ? "yes" : "no")" Min="0" Max="1" />
-    @foreach (var name in InterestingMongotSeries())
-    {
-        <MetricChart @key="name" Title="@ChartTitles.For(name)" Series="@name" Points="Points(name)" Format="@(name.Contains("bytes") ? Bytes : (v => v.ToString("0.##")))" />
     }
+
+    <StatusCard Name="Needs attention" State="@(attention.Count == 0 ? StatusCard.Level.Good : StatusCard.Level.Warning)"
+                Headline="@(attention.Count == 0 ? "Nothing" : attention[0].Text)"
+                Detail="@(attention.Count == 0 ? "No failed checks or collection scans" : attention.Count == 1 ? "Open to see which" : string.Join(", ", attention.Skip(1).Select(a => $"also {a.Text}")))"
+                Href="@(attention.Count == 0 ? "/index-advice" : attention[0].Href)" />
 </section>
 
-<ResourceUsagePanel />
+<div class="chart-range" role="group" aria-label="Time range of the charts">
+    <span>Show the last</span>
+    @foreach (var (label, range) in Ranges)
+    {
+        <button type="button" class="si-btn" aria-pressed="@(range == _range ? "true" : "false")" @onclick="() => _range = range">@label</button>
+    }
+</div>
+
+<section id="database-charts">
+    <h2>Database</h2>
+    <div class="charts">
+        <MetricChart Title="Reads and writes per second" Lines="Commands" Range="_range" />
+        <MetricChart Title="Documents per second" Lines="Documents" Range="_range"
+                     Note="Far more examined than returned usually means a missing index." />
+        <MetricChart Title="Connections" Lines="Connections" Range="_range" />
+        <MetricChart Title="Cache used" Lines="Cache" Range="_range" Unit="ChartUnit.Bytes" Max="health?.Counters?.CacheMaxBytes" />
+        <MetricChart Title="Operations waiting" Lines="Queued" Range="_range" />
+    </div>
+    <p class="muted">These include the search engine's and this app's own connections and queries.</p>
+</section>
+
+<section id="search-charts">
+    <h2>Search engine</h2>
+    <div class="charts">
+        <MetricChart Title="Heap used" Lines="Heap" Range="_range" Unit="ChartUnit.Bytes" Max="usage?.Mongot?.Memory.HeapMaxBytes" />
+        <MetricChart Title="CPU" Lines="Cpu" Range="_range" Unit="ChartUnit.Percent" Max="100" />
+    </div>
+    <details id="more-search-charts">
+        <summary>More search engine charts</summary>
+        <div class="charts">
+            @foreach (var name in MoreMongotSeries())
+            {
+                <MetricChart @key="name" Title="@ChartTitles.For(name)" Lines="@([new(name)])" Range="_range"
+                             Unit="@(name.Contains("bytes") ? ChartUnit.Bytes : ChartUnit.Number)" />
+            }
+        </div>
+    </details>
+</section>
+
+<ResourceUsagePanel Range="_range" />
 
 @code {
-    private static readonly TimeSpan Window = TimeSpan.FromHours(1);
+    private static readonly (string Label, TimeSpan Range)[] Ranges =
+        [("15 minutes", TimeSpan.FromMinutes(15)), ("hour", TimeSpan.FromHours(1)), ("6 hours", TimeSpan.FromHours(6))];
+
+    private static readonly MetricChart.Line[] Commands = [new(MetricNames.MongodCommandsPerSecond)];
+    private static readonly MetricChart.Line[] Documents =
+        [new(MetricNames.MongodDocsExaminedPerSecond, "examined"), new(MetricNames.MongodDocsReturnedPerSecond, "returned")];
+    private static readonly MetricChart.Line[] Connections = [new(MetricNames.MongodConnections)];
+    private static readonly MetricChart.Line[] Cache = [new(MetricNames.MongodCacheUsedBytes)];
+    private static readonly MetricChart.Line[] Queued = [new(MetricNames.MongodQueued)];
+    private static readonly MetricChart.Line[] Heap = [new(MetricNames.MongotHeapUsedBytes)];
+    private static readonly MetricChart.Line[] Cpu = [new(MetricNames.MongotCpuPercent)];
 
     private readonly CancellationTokenSource _cts = new();
+    private TimeSpan _range = TimeSpan.FromHours(1);
 
-    private IReadOnlyList<MetricPoint> Points(string series) => History.Query(series, Clock.GetUtcNow() - Window);
-
-    private IEnumerable<string> InterestingMongotSeries() =>
-        MetricsCollector.PriorityNames.SelectMany(w => History.SeriesNames
-            .Where(n => IsSeriesOf(n, MetricNames.MongotPrefix + w))
-            .Take(2));
+    private IEnumerable<string> MoreMongotSeries()
+    {
+        var names = History.SeriesNames;
+        // The CPU has its own chart above.
+        return MetricsCollector.PriorityNames.Where(n => n != "mongot_process_cpu_usage")
+            .SelectMany(w => names.Where(n => IsSeriesOf(n, MetricNames.MongotPrefix + w)).Take(4));
+    }
 
     private static bool IsSeriesOf(string series, string name) =>
         series.StartsWith(name, StringComparison.Ordinal)
         && (series.Length == name.Length || series[name.Length] is '{' or '/');
 
-    internal static string DescribeReadiness(MongotReadiness r) => r switch
+    private static (StatusCard.Level, string, string) Search(MongotReadiness readiness, MongotResources? mongot) => readiness switch
     {
-        MongotReadiness.Ready => "ready",
-        MongotReadiness.NotServing => "not serving (starting up, or disk too full to build indexes)",
-        _ => "unreachable"
+        MongotReadiness.Ready => (StatusCard.Level.Good, "Ready", mongot is null ? "" :
+            $"{mongot.IndexCount} {(mongot.IndexCount == 1 ? "index" : "indexes")}, {DisplayFormat.Count(mongot.IndexedDocuments ?? 0)} documents"),
+        MongotReadiness.NotServing => (StatusCard.Level.Warning, "Not serving", "Starting up, or the disk is too full to build indexes"),
+        _ => (StatusCard.Level.Bad, "Not answering", "The search engine could not be reached"),
     };
 
-    internal static string Bytes(double b)
+    private static StatusCard.Level DiskLevel(DiskStatus status) => status switch
     {
-        string[] units = ["B", "KB", "MB", "GB", "TB"];
-        var i = 0;
-        while (b >= 1024 && i < units.Length - 1) { b /= 1024; i++; }
-        return $"{b:0.#} {units[i]}";
-    }
+        DiskStatus.Ok => StatusCard.Level.Good,
+        DiskStatus.Warning => StatusCard.Level.Warning,
+        _ => StatusCard.Level.Bad,
+    };
+
+    private static string Uptime(TimeSpan t) =>
+        t.TotalDays >= 1 ? $"{(int)t.TotalDays} d {t.Hours} h" : t.TotalHours >= 1 ? $"{t.Hours} h {t.Minutes} min" : $"{t.Minutes} min";
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

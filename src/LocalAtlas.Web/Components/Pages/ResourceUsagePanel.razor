@@ -1,10 +1,8 @@
 @implements IDisposable
 @using LocalAtlas.Core.Metrics
-@using LocalAtlas.Core.Ports
 @using LocalAtlas.Core.Resources
 @using LocalAtlas.Core.Search
 @inject ResourceUsageMonitor Monitor
-@inject IMetricHistory History
 @inject TimeProvider Clock
 
 <section id="resources" class="resources">
@@ -22,33 +20,35 @@
         {
             <p class="si-alert si-alert-warn">@problem</p>
         }
-        <table class="data resources-table">
-            <thead>
-                <tr><th></th><th class="num">Database (mongod)</th><th class="num">Search (mongot)</th></tr>
-            </thead>
-            <tbody>
-                <tr data-row="resident">
-                    <th>Memory in use (resident)</th>
-                    <td class="num">@B(u.MongodMemory?.ResidentBytes)</td>
-                    <td class="num">@B(u.Mongot?.Memory.ResidentBytes)</td>
-                </tr>
-                <tr data-row="cache">
-                    <th>Cache / heap used</th>
-                    <td class="num">@Of(u.MongodMemory?.CacheUsedBytes, u.MongodMemory?.CacheMaxBytes) <small>WiredTiger cache</small></td>
-                    <td class="num">@Of(u.Mongot?.Memory.HeapUsedBytes, u.Mongot?.Memory.HeapMaxBytes) <small>JVM heap</small></td>
-                </tr>
-                <tr data-row="on-disk">
-                    <th>Data on disk</th>
-                    <td class="num">@B(u.UserOnDiskBytes) <small>collections + indexes</small></td>
-                    <td class="num">@B(u.Mongot?.IndexFilesBytes) <small>search index files</small></td>
-                </tr>
-                <tr data-row="logical">
-                    <th>Contents</th>
-                    <td class="num">@DisplayFormat.Count(u.UserDocuments) docs, @B(u.UserDataBytes) uncompressed</td>
-                    <td class="num">@DisplayFormat.Count(u.Mongot?.IndexedDocuments) docs in @(u.Mongot?.IndexCount ?? 0) @((u.Mongot?.IndexCount ?? 0) == 1 ? "index" : "indexes")</td>
-                </tr>
-            </tbody>
-        </table>
+        <div class="table-scroll">
+            <table class="data resources-table">
+                <thead>
+                    <tr><th></th><th class="num">Database (mongod)</th><th class="num">Search (mongot)</th></tr>
+                </thead>
+                <tbody>
+                    <tr data-row="resident">
+                        <th>Memory in use (resident)</th>
+                        <td class="num">@B(u.MongodMemory?.ResidentBytes)</td>
+                        <td class="num">@B(u.Mongot?.Memory.ResidentBytes)</td>
+                    </tr>
+                    <tr data-row="cache">
+                        <th>Cache / heap used</th>
+                        <td class="num">@Of(u.MongodMemory?.CacheUsedBytes, u.MongodMemory?.CacheMaxBytes) <small>WiredTiger cache</small></td>
+                        <td class="num">@Of(u.Mongot?.Memory.HeapUsedBytes, u.Mongot?.Memory.HeapMaxBytes) <small>JVM heap</small></td>
+                    </tr>
+                    <tr data-row="on-disk">
+                        <th>Data on disk</th>
+                        <td class="num">@B(u.UserOnDiskBytes) <small>collections + indexes</small></td>
+                        <td class="num">@B(u.Mongot?.IndexFilesBytes) <small>search index files</small></td>
+                    </tr>
+                    <tr data-row="logical">
+                        <th>Contents</th>
+                        <td class="num">@DisplayFormat.Count(u.UserDocuments) docs, @B(u.UserDataBytes) uncompressed</td>
+                        <td class="num">@DisplayFormat.Count(u.Mongot?.IndexedDocuments) docs in @(u.Mongot?.IndexCount ?? 0) @((u.Mongot?.IndexCount ?? 0) == 1 ? "index" : "indexes")</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
 
         @if (u.Databases is { Count: > 0 } dbs)
         {
@@ -77,31 +77,44 @@
         var hints = SizingGuide.Hints(u);
         @if (hints.Count > 0)
         {
-            <h3>Sizing Atlas from this</h3>
-            <ul id="sizing-hints">
-                @foreach (var h in hints)
-                {
-                    <li data-topic="@h.Topic"><strong>@h.Title.</strong> @h.Text</li>
-                }
-            </ul>
+            <details class="resources-dbs">
+                <summary>Sizing Atlas from this</summary>
+                <ul id="sizing-hints">
+                    @foreach (var h in hints)
+                    {
+                        <li data-topic="@h.Topic"><strong>@h.Title.</strong> @h.Text</li>
+                    }
+                </ul>
+            </details>
         }
     }
 
     <div class="charts">
-        <MetricChart Title="mongod memory" Series="@ResourceSeries.MongodResidentBytes" Points="Points(ResourceSeries.MongodResidentBytes)" Format="Bytes" />
-        <MetricChart Title="mongot memory" Series="@ResourceSeries.MongotResidentBytes" Points="Points(ResourceSeries.MongotResidentBytes)" Format="Bytes" />
-        <MetricChart Title="Database on disk" Series="@ResourceSeries.MongodOnDiskBytes" Points="Points(ResourceSeries.MongodOnDiskBytes)" Format="Bytes" />
-        <MetricChart Title="Search indexes on disk" Series="@ResourceSeries.MongotIndexBytes" Points="Points(ResourceSeries.MongotIndexBytes)" Format="Bytes" />
+        <MetricChart Title="Database memory" Lines="MongodMemory" Range="Range" Unit="ChartUnit.Bytes" />
+        <MetricChart Title="Search memory" Lines="MongotMemory" Range="Range" Unit="ChartUnit.Bytes" />
+        <MetricChart Title="Database on disk" Lines="MongodDisk" Range="Range" Unit="ChartUnit.Bytes" />
+        <MetricChart Title="Search indexes on disk" Lines="MongotDisk" Range="Range" Unit="ChartUnit.Bytes" />
+        <MetricChart Title="Whole disk used" Lines="Disk" Range="Range" Unit="ChartUnit.Percent" Max="100" />
     </div>
+    <details class="resources-dbs">
+        <summary>Which disk is this?</summary>
+        <p class="disk-caveat">@DiskAssessment.Caveat</p>
+    </details>
 </section>
 
 @code {
-    private static readonly TimeSpan Window = TimeSpan.FromHours(1);
+    private static readonly MetricChart.Line[] MongodMemory = [new(ResourceSeries.MongodResidentBytes)];
+    private static readonly MetricChart.Line[] MongotMemory = [new(ResourceSeries.MongotResidentBytes)];
+    private static readonly MetricChart.Line[] MongodDisk = [new(ResourceSeries.MongodOnDiskBytes)];
+    private static readonly MetricChart.Line[] MongotDisk = [new(ResourceSeries.MongotIndexBytes)];
+    private static readonly MetricChart.Line[] Disk = [new(MetricNames.DiskUsedPercent)];
+
     private static readonly TimeSpan Refresh = TimeSpan.FromSeconds(10);
     private readonly CancellationTokenSource _cts = new();
 
+    [Parameter] public TimeSpan Range { get; set; } = TimeSpan.FromHours(1);
+
     private static string B(long? v) => DisplayFormat.Bytes(v);
-    private static string Bytes(double v) => DisplayFormat.Bytes(v);
 
     private static string Of(long? used, long? max) => (used, max) switch
     {
@@ -109,8 +122,6 @@
         ({ } a, null) => DisplayFormat.Bytes(a),
         ({ } a, { } b) => $"{DisplayFormat.Bytes(a)} of {DisplayFormat.Bytes(b)}",
     };
-
-    private IReadOnlyList<MetricPoint> Points(string series) => History.Query(series, Clock.GetUtcNow() - Window);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

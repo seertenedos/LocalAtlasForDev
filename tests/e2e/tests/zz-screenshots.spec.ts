@@ -60,7 +60,7 @@ test('capture every page', async ({ page }) => {
   await shot('setup');
 
   await page.goto('/');
-  await expect(page.locator('figure[data-series^="mongot:mongot_jvm_memory_used_bytes"]').first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('figure[data-series="mongot:heap_used_bytes"] svg')).toBeVisible({ timeout: 60_000 });
   await page.waitForTimeout(20_000); // a few polls so the charts have lines
   await shot('overview');
 

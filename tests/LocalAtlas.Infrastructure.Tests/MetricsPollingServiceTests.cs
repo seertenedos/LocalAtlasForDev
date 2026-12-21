@@ -1,6 +1,8 @@
+using LocalAtlas.Core.Health;
 using LocalAtlas.Core.Metrics;
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
+using LocalAtlas.Core.Tests;
 using LocalAtlas.Infrastructure.Metrics;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -40,7 +42,8 @@ public class MetricsPollingServiceTests
         var mongot = new CountingMongot { FailFirst = true };
         var history = new InMemoryMetricHistory(TimeSpan.FromHours(1), clock);
         var collector = new MetricsCollector(mongot, new NoDisk(), history, clock);
-        var svc = new MetricsPollingService(collector, new MetricsOptions { PollInterval = TimeSpan.FromSeconds(10) },
+        var health = new DatabaseHealthMonitor(new FakeMongoAdmin(), history, clock);
+        var svc = new MetricsPollingService(collector, health, new MetricsOptions { PollInterval = TimeSpan.FromSeconds(10) },
             clock, NullLogger<MetricsPollingService>.Instance);
 
         await svc.StartAsync(default);
@@ -52,5 +55,6 @@ public class MetricsPollingServiceTests
         await svc.StopAsync(default);
 
         Assert.NotNull(collector.Latest);
+        Assert.NotNull(health.Latest);
     }
 }

@@ -1,34 +1,43 @@
+using LocalAtlas.Core.Health;
 using LocalAtlas.Core.Metrics;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace LocalAtlas.Infrastructure.Metrics;
 
-/// <summary>Runs the collector on a timer for the life of the app. One failed pass never stops polling.</summary>
+/// <summary>
+/// Reads the database's health and the search engine and disk figures on a timer for the life of the app. The two run
+/// side by side, so a database that does not answer never delays the other. One failed pass never stops polling.
+/// </summary>
 public sealed class MetricsPollingService : BackgroundService
 {
     private readonly MetricsCollector _collector;
+    private readonly DatabaseHealthMonitor _health;
     private readonly MetricsOptions _options;
     private readonly TimeProvider _clock;
     private readonly ILogger<MetricsPollingService> _log;
 
-    public MetricsPollingService(MetricsCollector collector, MetricsOptions options, TimeProvider clock,
+    public MetricsPollingService(MetricsCollector collector, DatabaseHealthMonitor health, MetricsOptions options, TimeProvider clock,
         ILogger<MetricsPollingService> log)
     {
         _collector = collector;
+        _health = health;
         _options = options;
         _clock = clock;
         _log = log;
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.WhenAll(PollAsync(_collector.CollectOnceAsync, stoppingToken), PollAsync(_health.CollectOnceAsync, stoppingToken));
+
+    private async Task PollAsync(Func<CancellationToken, Task> collect, CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(_options.PollInterval > TimeSpan.Zero ? _options.PollInterval : new MetricsOptions().PollInterval, _clock);
         do
         {
             try
             {
-                await _collector.CollectOnceAsync(stoppingToken);
+                await collect(stoppingToken);
             }
             catch (Exception e) when (!stoppingToken.IsCancellationRequested)
             {

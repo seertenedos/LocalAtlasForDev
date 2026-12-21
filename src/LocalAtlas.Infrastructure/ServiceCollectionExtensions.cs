@@ -1,4 +1,5 @@
 using LocalAtlas.Core.Backups;
+using LocalAtlas.Core.Health;
 using LocalAtlas.Core.Metrics;
 using LocalAtlas.Core.Ports;
 using LocalAtlas.Core.Resources;
@@ -47,6 +48,7 @@ public static class ServiceCollectionExtensions
             new InMemoryMetricHistory(TimeSpan.FromHours(6), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(metrics ?? new MetricsOptions());
         services.AddSingleton<MetricsCollector>();
+        services.AddSingleton<DatabaseHealthMonitor>();
         services.AddHostedService<MetricsPollingService>();
 
         // Memory and disk used by mongod versus mongot, for the Overview and for sizing Atlas.
