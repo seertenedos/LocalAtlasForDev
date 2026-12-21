@@ -287,7 +287,6 @@ public class IndexAdvisorTests
     {
         Ix.Index("partial", "a") with { Partial = true },
         Ix.Index("sparse", "a") with { Sparse = true },
-        Ix.Index("hidden", "a") with { Hidden = true },
         Ix.Index("collated", "a") with { HasCollation = true },
         new IndexInfo { Name = "hashed", Keys = [new IndexKey("a", "hashed")] },
         new IndexInfo { Name = "text", Keys = [new IndexKey("a", "text")] },
@@ -299,6 +298,17 @@ public class IndexAdvisorTests
     public void Special_indexes_are_not_counted_as_covering(IndexInfo index)
     {
         Assert.IsType<IndexAdvice.Suggest>(Advise(ProfileFixtures.Find("""{"a":1}"""), index));
+    }
+
+    [Fact]
+    public void A_hidden_index_with_the_right_fields_is_pointed_out_instead_of_suggesting_a_copy()
+    {
+        var hidden = Ix.Index("a_1", "a") with { Hidden = true };
+        var query = ProfileFixtures.Find("""{"a":1}""");
+
+        Assert.Equal("a_1", Assert.IsType<IndexAdvice.CoveredByHidden>(Advise(query, hidden)).IndexName);
+        Assert.Equal("a_1_b_1", Assert.IsType<IndexAdvice.Covered>(Advise(query, hidden, Ix.Index("a_1_b_1", "a", "b"))).IndexName);
+        Assert.IsType<IndexAdvice.Suggest>(Advise(query, hidden with { Partial = true }));
     }
 
     [Fact]

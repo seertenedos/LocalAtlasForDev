@@ -78,6 +78,8 @@ internal sealed class FakeMongoAdmin : IMongoAdmin
     }
 
     public Task DropDatabaseAsync(string database, CancellationToken ct) => Task.CompletedTask;
+    public Task CreateIndexAsync(string database, string collection, string name, IReadOnlyList<LocalAtlas.Core.Indexes.IndexKey> keys, CancellationToken ct) => Task.CompletedTask;
+    public Task SetIndexHiddenAsync(string database, string collection, string name, bool hidden, CancellationToken ct) => Task.CompletedTask;
 }
 
 internal sealed class FakeMongot : IMongotClient

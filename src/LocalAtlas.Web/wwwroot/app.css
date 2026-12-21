@@ -107,6 +107,9 @@ table.data td.bad { color: #b32121; font-weight: 600; }
 .card { border: 1px solid #dde5e7; border-radius: .4rem; padding: .2rem 1rem .6rem; margin: .8rem 0; max-width: 70rem; }
 .card h3 { margin: .7rem 0 .3rem; font-size: 1.05rem; }
 
+/* Focused by the page after a change, not by the reader. */
+#ix-status:focus { outline: none; }
+
 /* Buttons, alerts and tables shared by Search indexes and Backups */
 .si-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .si-btn { border: 1px solid #b8c4c2; background: #fff; border-radius: .3rem; padding: .3rem .8rem; cursor: pointer; font: inherit; }

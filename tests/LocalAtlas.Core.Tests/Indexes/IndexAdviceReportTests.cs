@@ -24,8 +24,36 @@ public class IndexAdviceReportTests
         Assert.Equal("shop", suggestion.Database);
         Assert.Equal("orders", suggestion.Collection);
         Assert.Equal("customerId:1, createdAt:-1", Ix.Text(suggestion.Keys));
+        Assert.Equal("customerId_1_createdAt_-1", suggestion.Name);
         Assert.Equal("""db.getSiblingDB("shop").getCollection("orders").createIndex({ "customerId": 1, "createdAt": -1 })""", suggestion.CreateCommand);
         Assert.Equal("""{"customerId":"?"}""", Assert.Single(suggestion.Queries).Shape.FilterShape);
+    }
+
+    [Fact]
+    public void A_suggestion_gets_a_free_name_when_a_special_index_on_the_same_fields_has_the_usual_one()
+    {
+        var suggestion = Assert.Single(Build([ProfileFixtures.Find("""{"a":1}""")],
+            Ix.Index("a_1", "a") with { Sparse = true }, Ix.Index("a_1_2", "a") with { Partial = true }).Suggestions);
+
+        Assert.Equal("a_1_3", suggestion.Name);
+        Assert.EndsWith(""".createIndex({ "a": 1 }, { name: "a_1_3" })""", suggestion.CreateCommand);
+    }
+
+    [Fact]
+    public void Hidden_indexes_are_listed_with_the_queries_that_need_them_first()
+    {
+        var report = Build([ProfileFixtures.Find("""{"b":1}""")],
+            Ix.Index("a_1", "a") with { Hidden = true, Unique = true, Ops = 0 },
+            Ix.Index("b_1", "b") with { Hidden = true, Ops = 0 });
+
+        Assert.Equal(["b_1", "a_1"], report.Hidden.Select(h => h.Index.Name));
+        Assert.Equal("""{"b":"?"}""", Assert.Single(report.Hidden[0].NeededBy).Shape.FilterShape);
+        Assert.Equal("""db.getSiblingDB("shop").getCollection("orders").dropIndex("b_1")""", report.Hidden[0].DropCommand);
+        Assert.Null(report.Hidden[0].Caution);
+        Assert.Empty(report.Hidden[1].NeededBy);
+        Assert.Contains("unique", report.Hidden[1].Caution);
+        Assert.Empty(report.Suggestions);
+        Assert.Empty(report.Unused);
     }
 
     [Fact]
