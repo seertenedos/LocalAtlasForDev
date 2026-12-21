@@ -117,7 +117,8 @@ public sealed class MongoSearchIndexCatalogIntegrationTests : IAsyncLifetime
     {
         await SeedAsync("items");
         await Client.GetDatabase(_db).CreateViewAsync<BsonDocument, BsonDocument>("items_view", "items",
-            new EmptyPipelineDefinition<BsonDocument>().Match(new BsonDocument("category", "even")));
+            // mongot only accepts views whose $match uses $expr.
+            new EmptyPipelineDefinition<BsonDocument>().Match(BsonDocument.Parse("""{ "$expr": { "$eq": ["$category", "even"] } }""")));
         Assert.Contains(new MongoNamespace(_db, "items_view"), await Catalog.ListCollectionsAsync(CancellationToken.None));
         await Catalog.CreateAsync(_db, "items_view", new SearchIndexSpec("default", SearchIndexType.Search, """{ "mappings": { "dynamic": true } }"""), CancellationToken.None);
         await WaitForAsync("items_view", "default", i => i is not null);
