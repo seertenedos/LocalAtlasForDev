@@ -1,4 +1,6 @@
 using LocalAtlas.Core.Ports;
+using LocalAtlas.Core.Search;
+using LocalAtlas.Infrastructure.Search;
 using LocalAtlas.Infrastructure;
 using LocalAtlas.Infrastructure.Mongo;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,5 +28,14 @@ public class ServiceRegistrationTests
         Assert.Equal("db", client.Settings.Server.Host);
         Assert.Equal(27999, client.Settings.Server.Port);
         Assert.Same(client, sp.GetRequiredService<IMongoClient>());
+    }
+
+    [Fact]
+    public void Search_index_services_resolve_to_the_mongo_adapters()
+    {
+        var sp = new ServiceCollection().AddLocalAtlasInfrastructure().BuildServiceProvider(validateScopes: true);
+        Assert.IsType<MongoSearchIndexCatalog>(sp.GetRequiredService<ISearchIndexCatalog>());
+        Assert.IsType<MongoDiskUsageProbe>(sp.GetRequiredService<IDiskSpaceProbe>());
+        Assert.NotNull(sp.GetRequiredService<SearchIndexManager>());
     }
 }
