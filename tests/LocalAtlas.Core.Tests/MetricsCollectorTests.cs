@@ -132,13 +132,19 @@ public class MetricsCollectorTests
     }
 
     [Fact]
+    public void Priority_names_use_the_prefix_a_live_mongot_exposes()
+    {
+        Assert.All(MetricsCollector.PriorityNames, n => Assert.StartsWith("mongot_", n, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Priority_series_survive_the_cap_even_when_listed_last()
     {
         var (c, m, _, h, _) = Make();
         m.Samples = Enumerable.Range(0, MetricsCollector.MaxMongotSeries + 50).Select(i => S($"g{i}", i))
-            .Append(S("process_cpu_usage", 0.5)).ToArray();
+            .Append(S("mongot_process_cpu_usage", 0.5)).ToArray();
         await c.CollectOnceAsync(default);
-        Assert.Single(h.Query("mongot:process_cpu_usage", T0.AddYears(-1)));
+        Assert.Single(h.Query("mongot:mongot_process_cpu_usage", T0.AddYears(-1)));
     }
 
     [Fact]
