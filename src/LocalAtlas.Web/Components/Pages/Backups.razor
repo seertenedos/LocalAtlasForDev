@@ -75,7 +75,7 @@ else if (_outcome is { } o)
         <h2>Restore backup @target.Id?</h2>
         <p>
             This drops and replaces <strong>@string.Join(", ", target.Databases)</strong> with the data from
-            @Time(target.CreatedAt), then recreates @Plural(target.SearchIndexes.Count, "search index", "search indexes").
+            <LocalTime Value="target.CreatedAt" Format="yyyy-MM-dd HH:mm:ss" />, then recreates @Plural(target.SearchIndexes.Count, "search index", "search indexes").
             Changes made since then in those databases are lost. Other databases are not touched.
         </p>
         @if (target.Warnings.Count > 0)
@@ -132,7 +132,7 @@ else
             {
                 <tr data-backup="@b.Id">
                     <td class="bk-taken">
-                        @Time(b.CreatedAt)
+                        <LocalTime Value="b.CreatedAt" Format="yyyy-MM-dd HH:mm:ss" />
                         <div class="si-hint">@b.Id</div>
                     </td>
                     <td>
@@ -295,8 +295,6 @@ else
         BackupOperationKind.Import => "Uploading",
         _ => "Backing up",
     };
-
-    private static string Time(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture);
 
     private static string Plural(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
 

@@ -35,15 +35,15 @@ public sealed class SetupState
         Changed?.Invoke();
     }
 
-    /// <summary>Replaces one step after a run, such as a later profiling sweep.</summary>
-    public void UpdateStep(SetupStepResult step)
+    /// <summary>Replaces the steps a later sweep checked again, and notes when it did.</summary>
+    public void UpdateSteps(IReadOnlyList<SetupStepResult> steps, DateTimeOffset checkedAt)
     {
         lock (_gate)
         {
-            _steps = _steps.Select(s => s.Name == step.Name ? step : s).ToArray();
+            _steps = _steps.Select(s => steps.FirstOrDefault(n => n.Name == s.Name) ?? s).ToArray();
             if (_last is not null)
             {
-                _last = _last with { Steps = _steps };
+                _last = _last with { Steps = _steps, FinishedAt = checkedAt };
             }
         }
         Changed?.Invoke();

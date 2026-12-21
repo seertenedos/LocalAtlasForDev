@@ -128,4 +128,46 @@ public class IndexUsageAnalyzerTests
 
         Assert.Equal(["a -> ab", "ab -> abc"], redundant.Select(r => $"{r.Index.Name} -> {r.CoveredBy.Name}").Order());
     }
+
+    // The two lists together
+
+    [Fact]
+    public void A_used_index_covered_only_by_an_unused_one_says_to_keep_one_in_both_lists()
+    {
+        var orders = Orders(Used(Ix.Index("a_1", "a"), 9), Used(Ix.Index("a_1_b_1", "a", "b"), 0));
+
+        Assert.Contains("Keep one", Assert.Single(IndexUsageAnalyzer.FindRedundant(orders)).Note);
+        var caution = Assert.Single(IndexUsageAnalyzer.FindUnused(orders, Now)).Caution;
+        Assert.Contains("a_1 is listed as redundant", caution);
+        Assert.Contains("Keep one", caution);
+    }
+
+    [Fact]
+    public void A_unique_unused_index_keeps_its_own_caution_beside_the_keep_one_note()
+    {
+        var orders = Orders(Used(Ix.Index("a_1", "a"), 9), Used(Ix.Index("a_1_b_1", "a", "b") with { Unique = true }, 0));
+
+        var caution = Assert.Single(IndexUsageAnalyzer.FindUnused(orders, Now)).Caution;
+        Assert.Contains("unique", caution);
+        Assert.Contains("Keep one", caution);
+    }
+
+    [Fact]
+    public void An_index_in_use_is_named_as_the_cover_before_an_unused_shorter_one()
+    {
+        var redundant = IndexUsageAnalyzer.FindRedundant(Orders(
+            Used(Ix.Index("a", "a"), 9), Used(Ix.Index("ab", "a", "b"), 0), Used(Ix.Index("acd", "a", "c", "d"), 5)));
+
+        Assert.Equal("acd", Assert.Single(redundant).CoveredBy.Name);
+        Assert.Null(redundant[0].Note);
+    }
+
+    [Fact]
+    public void When_neither_index_is_used_there_is_nothing_to_warn_about()
+    {
+        var orders = Orders(Used(Ix.Index("a_1", "a"), 0), Used(Ix.Index("a_1_b_1", "a", "b"), 0));
+
+        Assert.Null(Assert.Single(IndexUsageAnalyzer.FindRedundant(orders)).Note);
+        Assert.All(IndexUsageAnalyzer.FindUnused(orders, Now), u => Assert.Null(u.Caution));
+    }
 }

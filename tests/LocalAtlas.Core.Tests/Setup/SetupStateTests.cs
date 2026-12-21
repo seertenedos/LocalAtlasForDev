@@ -38,18 +38,19 @@ public class SetupStateTests
     }
 
     [Fact]
-    public void A_profiling_sweep_replaces_only_the_profiling_step()
+    public void A_sweep_replaces_only_the_steps_it_checked_and_moves_the_time()
     {
         var state = new SetupState();
         state.Complete(Report(
             new SetupStepResult(SetupSteps.Connect, StepState.Done),
             new SetupStepResult(SetupSteps.Profiling, StepState.Done, Detail: "Level 2 on 1 databases")));
 
-        state.UpdateStep(new SetupStepResult(SetupSteps.Profiling, StepState.Failed, Error: "x"));
+        state.UpdateSteps([new SetupStepResult(SetupSteps.Profiling, StepState.Failed, Error: "x")], T0.AddMinutes(1));
 
         Assert.Equal(StepState.Failed, state.Steps.Single(s => s.Name == SetupSteps.Profiling).State);
         Assert.Equal(StepState.Done, state.Steps.Single(s => s.Name == SetupSteps.Connect).State);
         Assert.False(state.LastReport!.AllDone);
+        Assert.Equal(T0.AddMinutes(1), state.LastReport.FinishedAt);
     }
 
     [Fact]

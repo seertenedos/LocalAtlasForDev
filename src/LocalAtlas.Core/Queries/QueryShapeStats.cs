@@ -8,6 +8,8 @@ public sealed record QueryExample(
 public sealed record QueryShapeStats
 {
     public required QueryShape Shape { get; init; }
+    /// <summary>Made by mongot or the backup tools, not by an application.</summary>
+    public bool IsInternal { get; init; }
     public long Executions { get; init; }
     public long DocsExamined { get; init; }
     public long KeysExamined { get; init; }

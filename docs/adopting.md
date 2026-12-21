@@ -22,8 +22,9 @@ include:
 ```
 
 See [examples/compose.yml](examples/compose.yml) for a complete file with a dependent service.
-The included services are `mongod` (MongoDB with Search, `mongodb/mongodb-atlas-local`) and `app`
-(the oversight UI). Relative paths inside the included file resolve against its own folder, so the
+The included services are `mongod` (MongoDB with Search, `mongodb/mongodb-atlas-local`), `app`
+(the oversight UI) and `net`, an idle container that holds the network the other two share. Ports, networks
+and aliases belong on `net` if you override them; `depends_on` still uses `mongod`. Relative paths inside the included file resolve against its own folder, so the
 `app` image builds from the submodule. Compose also supports including straight from git
 (`path: https://github.com/seertenedos/LocalAtlasForDev.git`); we have not tested that form here.
 

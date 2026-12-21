@@ -27,7 +27,7 @@ public sealed class SlowQueryMonitor(IMongoAdmin admin, SlowQueryLog log, TimePr
 
     public SlowQueryMonitorStatus Status { get; private set; } = new(null, null);
 
-    public SlowQueryReport Snapshot() => log.Snapshot();
+    public SlowQueryReport Snapshot(bool includeInternal = false) => log.Snapshot(includeInternal);
 
     /// <summary>Forgets the totals so far. Entries already read are not read again.</summary>
     public void Clear() => log.Clear();

@@ -250,6 +250,19 @@ jobs:
           docker run --rm --network host --ipc host -v "$PWD/tests/e2e:/work" -w /work \
             -e SCREENSHOTS=1 mcr.microsoft.com/playwright:v1.55.0-noble \
             sh -c 'npm ci --no-audit --no-fund && npx playwright test --trace off'
+      # When mongot dies the whole database container restarts. The page must stay up through it, and the stack
+      # must recover by itself. Last, because it disturbs everything else.
+      - name: The page survives a search engine crash
+        run: |
+          before=$(docker inspect -f '{{.RestartCount}}' "$(docker compose ps -q mongod)")
+          docker compose exec -T mongod sh -c 'for p in /proc/[0-9]*; do tr "\0" " " < $p/cmdline 2>/dev/null | grep -q "^/opt/mongot.*java" && kill ${p#/proc/}; done; true'
+          for i in $(seq 1 60); do
+            curl -fsS -m 5 http://127.0.0.1:5080/healthz >/dev/null || { echo "the page went down after ${i}s"; exit 1; }
+            after=$(docker inspect -f '{{.RestartCount}}' "$(docker compose ps -aq mongod)")
+            [ "$after" -gt "$before" ] && [ "$(curl -s -m 5 http://127.0.0.1:5080/healthz/mongot)" = '"Ready"' ] && { echo "recovered after ${i} checks"; exit 0; }
+            sleep 1
+          done
+          echo "search did not come back (restarts: $before -> $after)"; exit 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

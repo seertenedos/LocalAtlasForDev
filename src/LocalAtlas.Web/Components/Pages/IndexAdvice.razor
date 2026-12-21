@@ -16,7 +16,7 @@
     Each one is a suggestion worked out from the query's shape. Check it with explain before relying on it.
 </p>
 
-<p class="toolbar"><button type="button" @onclick="LoadAsync">Refresh</button></p>
+<p class="toolbar"><button type="button" class="si-btn" @onclick="LoadAsync">Refresh</button></p>
 
 @if (_error is not null)
 {
@@ -113,7 +113,7 @@ else
                         <td>
                             @if (u.Index.Since is { } since)
                             {
-                                <span>@Display.Time(since) (@Display.Duration(u.TrackedFor ?? TimeSpan.Zero))</span>
+                                <span><LocalTime Value="since" /> (@Display.Duration(u.TrackedFor ?? TimeSpan.Zero))</span>
                             }
                         </td>
                         <td>@u.Caution @(u.Index.Hidden ? "Hidden from the query planner." : "")</td>
@@ -143,7 +143,9 @@ else
                     <tr>
                         <td><code>@r.Index.Name</code> <span class="muted">@Display.Keys(r.Index.Keys)</span></td>
                         <td>@r.Database.@r.Collection</td>
-                        <td><code>@r.CoveredBy.Name</code> <span class="muted">@Display.Keys(r.CoveredBy.Keys)</span></td>
+                        <td><code>@r.CoveredBy.Name</code> <span class="muted">@Display.Keys(r.CoveredBy.Keys)</span>
+                            @if (r.Note is not null) { <div class="muted">@r.Note</div> }
+                        </td>
                     </tr>
                 }
             </tbody>

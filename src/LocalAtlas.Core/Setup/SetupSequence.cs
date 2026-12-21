@@ -60,11 +60,21 @@ public sealed class SetupSequence(
     }
 
     /// <summary>
-    /// The cheap re-checks run on a timer after setup passed: profiling for new databases, and the cache size
-    /// and profiling levels again in case mongod restarted (both are runtime settings and reset on restart).
+    /// The cheap re-checks run on a timer after setup passed: that mongod and mongot still answer, profiling for
+    /// new databases, and the cache size and profiling levels again in case mongod restarted (both are runtime
+    /// settings and reset on restart).
     /// </summary>
-    public async Task<IReadOnlyList<SetupStepResult>> SweepAsync(CancellationToken ct) =>
-        [await RunStepAsync(SetupSteps.CacheSize, ct), await RunStepAsync(SetupSteps.Profiling, ct)];
+    public async Task<IReadOnlyList<SetupStepResult>> SweepAsync(CancellationToken ct)
+    {
+        var results = new List<SetupStepResult> { await RunStepAsync(SetupSteps.Connect, ct) };
+        if (results[0].State == StepState.Done)
+        {
+            results.Add(await RunStepAsync(SetupSteps.CacheSize, ct));
+            results.Add(await RunStepAsync(SetupSteps.Profiling, ct));
+        }
+        results.Add(await RunStepAsync(SetupSteps.MongotReady, ct));
+        return results;
+    }
 
     private async Task<SetupStepResult> RunStepAsync(string name, CancellationToken ct)
     {
@@ -172,7 +182,7 @@ public sealed class SetupSequence(
         }
 
         return errors.Count == 0
-            ? (true, $"Level 2 on {databases.Length} databases")
+            ? (true, $"Level 2 on {databases.Length} {(databases.Length == 1 ? "database" : "databases")}")
             : (false, string.Join(Environment.NewLine, errors));
     }
 

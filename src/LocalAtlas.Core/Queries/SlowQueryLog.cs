@@ -11,8 +11,9 @@ public sealed class SlowQueryLog(int maxShapes = 500)
     private const int MaxExamples = 3;
     private static readonly string[] SummaryStages = ["$group", "$count", "$bucket", "$bucketAuto", "$sortByCount", "$facet"];
 
-    private sealed class Entry(QueryShape shape)
+    private sealed class Entry(QueryShape shape, bool isInternal)
     {
+        public bool IsInternal { get; } = isInternal;
         public QueryShape Shape { get; } = shape;
         public long Executions, DocsExamined, KeysExamined, Returned;
         public double TotalMillis, MaxMillis;
@@ -23,19 +24,22 @@ public sealed class SlowQueryLog(int maxShapes = 500)
     }
 
     private readonly Lock _gate = new();
-    private readonly Dictionary<string, Entry> _entries = [];
+    private readonly Dictionary<(bool Internal, string Shape), Entry> _entries = [];
 
     public void Add(ProfiledOperation op)
     {
         if (op.AppName is not null && op.AppName.StartsWith(LocalAtlasApp.Name, StringComparison.Ordinal)) return;
         var shape = QueryShape.From(op);
+        // Kept apart, so a backup reading a whole collection never adds to the application's own find {}.
+        var isInternal = LocalAtlasApp.IsStackHelper(op.AppName);
+        var key = (isInternal, shape.Key);
         lock (_gate)
         {
-            if (!_entries.TryGetValue(shape.Key, out var entry))
+            if (!_entries.TryGetValue(key, out var entry))
             {
                 if (_entries.Count >= maxShapes)
                     _entries.Remove(_entries.MinBy(e => e.Value.LastSeen).Key);
-                _entries[shape.Key] = entry = new Entry(shape);
+                _entries[key] = entry = new Entry(shape, isInternal);
             }
 
             // A getMore is a later batch of a run already counted.
@@ -67,14 +71,16 @@ public sealed class SlowQueryLog(int maxShapes = 500)
         lock (_gate) _entries.Clear();
     }
 
-    public SlowQueryReport Snapshot()
+    /// <param name="includeInternal">Also return queries made by mongot and the backup tools.</param>
+    public SlowQueryReport Snapshot(bool includeInternal = false)
     {
         List<QueryShapeStats> all;
         lock (_gate)
         {
-            all = _entries.Values.Select(e => new QueryShapeStats
+            all = _entries.Values.Where(e => includeInternal || !e.IsInternal).Select(e => new QueryShapeStats
             {
                 Shape = e.Shape,
+                IsInternal = e.IsInternal,
                 Executions = e.Executions,
                 DocsExamined = e.DocsExamined,
                 KeysExamined = e.KeysExamined,

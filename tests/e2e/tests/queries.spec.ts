@@ -31,8 +31,25 @@ test('a collection scan shows on Slow queries and gets an index suggestion', asy
   await expect(page.getByText('customerId: 1, total: -1').first()).toBeVisible({ timeout: 30_000 });
 });
 
+test('traffic from the search engine and backup tools is hidden until asked for', async ({ page }) => {
+  const c = `internal_${Date.now()}`;
+  await withMongo(async (client) => void (await client.db(db).collection(c).insertOne({ a: 1 })));
+  await withMongo(async (client) => void (await client.db(db).collection(c).find({}).toArray()), 'mongodump');
+  await page.goto('/slow-queries');
+  await expect(async () => {
+    await page.locator('#sq-internal').setChecked(false);
+    await page.locator('#sq-internal').setChecked(true);
+    await expect(page.getByText(`${db}.${c}`)).toBeVisible({ timeout: 6000 });
+  }).toPass({ timeout: 30_000 });
+  await page.locator('#sq-internal').uncheck();
+  await expect(page.getByText(`${db}.${c}`)).toHaveCount(0);
+});
+
 test('clearing the slow query log empties it', async ({ page }) => {
   await page.goto('/slow-queries');
-  await page.getByRole('button', { name: 'Clear and start again' }).click();
-  await expect(page.getByText('No queries have been profiled yet').first()).toBeVisible();
+  // The page is readable before it is connected, and a click in that moment is lost, so click until it takes.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Clear and start again' }).click();
+    await expect(page.getByText('No queries have been profiled yet').first()).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
 });

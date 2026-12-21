@@ -12,7 +12,7 @@
 <div class="si-header">
     <h1>Search indexes</h1>
     <div class="si-actions">
-        <span class="si-updated">@UpdatedText</span>
+        <span class="si-updated">@if (_overview is not null) { <text>Updated <LocalTime Value="_overview.LoadedAt" Format="HH:mm:ss" /></text> }</span>
         <button class="si-btn" id="si-refresh" @onclick="RefreshNowAsync">Refresh</button>
         <button class="si-btn si-primary" id="si-new" @onclick="() => OpenCreate(null)" disabled="@(_editor is not null)">New index</button>
     </div>
@@ -39,7 +39,7 @@
 }
 @if (_message is not null)
 {
-    <div class="si-alert si-alert-ok" id="si-message">@_message</div>
+    <div class="si-alert @(_messageFailed ? "si-alert-bad" : "si-alert-ok")" id="si-message" role="@(_messageFailed ? "alert" : "status")">@_message</div>
 }
 
 @if (_editor is not null)
@@ -212,12 +212,11 @@ else if (_overview.Rows.Count > 0)
     private IReadOnlyList<MongoNamespace> _collections = [];
     private string? _confirmDelete;
     private string? _message;
+    private bool _messageFailed;
     private bool _busy;
     private CancellationTokenSource? _wake;
 
     private static string Key(SearchIndexInfo i) => $"{i.Database}.{i.Collection}/{i.Name}";
-
-    private string UpdatedText => _overview is null ? "" : $"Updated {_overview.LoadedAt.ToLocalTime():HH:mm:ss}";
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -314,6 +313,7 @@ else if (_overview.Rows.Count > 0)
                 : await Manager.CreateAsync(draft, _cts.Token);
             if (result.Succeeded)
             {
+                _messageFailed = false;
                 _message = _editor.IsEdit
                     ? $"Saved {draft.Name}. mongot is rebuilding it; status updates below."
                     : $"Created {draft.Name} on {draft.Database.Trim()}.{draft.Collection.Trim()}. It starts as PENDING while mongot builds it.";
@@ -338,6 +338,7 @@ else if (_overview.Rows.Count > 0)
         {
             var result = await Manager.DropAsync(index.Database, index.Collection, index.Name, _cts.Token);
             _confirmDelete = null;
+            _messageFailed = !result.Succeeded;
             _message = result.Succeeded
                 ? $"Deleting {index.Name}. It disappears once mongot has removed it."
                 : $"Could not delete {index.Name}: {string.Join(" ", result.Errors)}";

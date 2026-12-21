@@ -88,10 +88,7 @@ public static class IndexAdvisor
         var covering = existing.FirstOrDefault(i => Covers(i, equality, sortPart, range));
         if (covering is not null) return new IndexAdvice.Covered(covering.Name);
 
-        var keys = equality.Select(f => new IndexKey(f, "1"))
-            .Concat(sortPart)
-            .Concat(range.Select(f => new IndexKey(f, "1")))
-            .ToList();
+        var plan = IndexPlan.From(equality.Select(f => new IndexKey(f, "1")), sortPart, range.Select(f => new IndexKey(f, "1")));
         var why = string.Join("; ", new[]
         {
             equality.Count > 0 ? "equality on " + string.Join(", ", equality) : null,
@@ -101,7 +98,7 @@ public static class IndexAdvisor
         var note = residual.Count > 0
             ? $"{string.Join(", ", residual)} left out: tested with $ne, $nin or $exists, which an index rarely narrows."
             : null;
-        return new IndexAdvice.Suggest(keys, why, note);
+        return new IndexAdvice.Suggest(plan, why, note);
     }
 
     private static (JsonObject? Filter, JsonObject? Sort) FilterAndSort(ProfiledOperation op)

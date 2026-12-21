@@ -7,11 +7,12 @@ name (`<project>_db`, and so on); `docker volume ls` shows them.
 ## Restart (keeps data)
 
 ```
-docker compose restart mongod app
+docker compose restart mongod
 ```
 
-Restart `app` together with `mongod`: the app shares mongod's network namespace, so it must restart
-whenever mongod is recreated. Compose does this for you on `up` (`restart: true` on the dependency).
+The app stays up and shows the database and search engine coming back. The small `net` container holds the
+network that `mongod` and `app` share, so if you ever restart `net`, restart the other two after it:
+`docker compose restart net && docker compose restart mongod app`.
 
 ## Reset search only
 
@@ -43,7 +44,7 @@ by name instead. Change credentials only with a full reset: the root user is cre
 1. Take a backup first if the data matters: **Back up now** on the Backups page saves the data and the search
    index definitions. See [backups.md](backups.md).
 2. Update the checkout: run `git pull` inside the LocalAtlasForDev folder, or `git submodule update --remote` and commit the new pointer.
-3. `docker compose up -d --build`. The app image is rebuilt; mongod is recreated only when its image or configuration changed (which restarts `app` too).
+3. `docker compose up -d --build`. The app image is rebuilt; mongod is recreated only when its image or configuration changed.
 
 ### Changing the MongoDB version
 

@@ -167,6 +167,12 @@ public class SearchIndexesPageTests : BunitContext
         cut.Find("tr [data-action='delete']").Click();
         cut.Find("tr [data-action='confirm-delete']").Click();
         Assert.Contains("index not found", cut.Find("#si-message").TextContent);
+        Assert.Contains("si-alert-bad", cut.Find("#si-message").ClassName);
+
+        _catalog.FailWrites = null;
+        cut.Find("tr [data-action='delete']").Click();
+        cut.Find("tr [data-action='confirm-delete']").Click();
+        Assert.Contains("si-alert-ok", cut.Find("#si-message").ClassName);
     }
 
     [Fact]
