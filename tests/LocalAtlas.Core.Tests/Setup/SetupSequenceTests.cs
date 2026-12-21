@@ -275,10 +275,36 @@ public class SetupSequenceTests
 
         var steps = await seq.SweepAsync(CancellationToken.None);
 
-        Assert.Equal([SetupSteps.CacheSize, SetupSteps.Profiling], steps.Select(s => s.Name));
+        Assert.Equal([SetupSteps.Connect, SetupSteps.CacheSize, SetupSteps.Profiling, SetupSteps.MongotReady], steps.Select(s => s.Name));
         Assert.All(steps, s => Assert.Equal(StepState.Done, s.State));
         Assert.Contains(("fresh", 2), _mongo.ProfilingSet);
         Assert.Equal([512L * 1024 * 1024], _mongo.CacheSet);
+    }
+
+    [Fact]
+    public async Task Sweep_notices_when_mongot_stops_after_setup_passed()
+    {
+        _mongot.Readiness = MongotReadiness.Unreachable;
+
+        var steps = await Sequence().SweepAsync(CancellationToken.None);
+
+        Assert.Equal(StepState.Failed, steps.Single(s => s.Name == SetupSteps.MongotReady).State);
+        Assert.Equal(StepState.Done, steps.Single(s => s.Name == SetupSteps.Connect).State);
+    }
+
+    [Fact]
+    public async Task Sweep_marks_everything_that_needs_mongod_as_waiting_when_it_is_down()
+    {
+        _mongo.PingError = new MongoAdminException(MongoAdminFailure.Unreachable, "refused");
+
+        var steps = await Sequence().SweepAsync(CancellationToken.None);
+
+        Assert.Equal(SetupSteps.All.Order(), steps.Select(s => s.Name).Order());
+        Assert.Equal(StepState.Failed, steps.Single(s => s.Name == SetupSteps.Connect).State);
+        Assert.Equal(StepState.Done, steps.Single(s => s.Name == SetupSteps.MongotReady).State);
+        Assert.All(steps.Where(s => s.Name is not (SetupSteps.Connect or SetupSteps.MongotReady)),
+            s => Assert.Equal(StepState.Pending, s.State));
+        Assert.Empty(_mongo.CacheSet);
     }
 
     [Fact]

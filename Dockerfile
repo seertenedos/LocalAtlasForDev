@@ -37,7 +37,7 @@ COPY --from=mongotools --chown=1654:1654 /backups /backups
 ENV LocalAtlas__Backups__ToolsDirectory=/opt/mongodb-tools/bin \
     LocalAtlas__Backups__ToolsLibraryDirectory=/opt/mongodb-tools/lib \
     LocalAtlas__Backups__Directory=/backups
-# Not 8080: mongot's health endpoint uses it, and this container shares mongod's network namespace.
+# Not 8080: mongot's health endpoint uses it, and this container shares its network namespace.
 ENV ASPNETCORE_HTTP_PORTS=5080
 EXPOSE 5080
 ENTRYPOINT ["dotnet", "LocalAtlas.Web.dll"]

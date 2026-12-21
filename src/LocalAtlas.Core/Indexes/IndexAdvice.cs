@@ -6,7 +6,10 @@ public abstract record IndexAdvice
     private IndexAdvice() { }
 
     /// <summary>Create this index. Why names the role of each field. Note holds anything the reader should weigh.</summary>
-    public sealed record Suggest(IReadOnlyList<IndexKey> Keys, string Why, string? Note = null) : IndexAdvice;
+    public sealed record Suggest(IndexPlan Plan, string Why, string? Note = null) : IndexAdvice
+    {
+        public IReadOnlyList<IndexKey> Keys => Plan.Keys;
+    }
 
     /// <summary>An existing index already has the keys the advisor would suggest.</summary>
     public sealed record Covered(string IndexName) : IndexAdvice;

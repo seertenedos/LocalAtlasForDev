@@ -22,7 +22,9 @@ public class MetricsCollectorTests
     private sealed class FakeDisk : IDiskSpaceProbe
     {
         public DiskUsage? Usage = new(100, 40);
-        public Task<DiskUsage?> ReadAsync(CancellationToken ct) => Task.FromResult(Usage);
+        public Exception? Error;
+        public Task<DiskUsage?> ReadAsync(CancellationToken ct) =>
+            Error is null ? Task.FromResult(Usage) : Task.FromException<DiskUsage?>(Error);
     }
 
     private static MetricSample S(string n, double v, params (string, string)[] labels)
@@ -181,5 +183,19 @@ public class MetricsCollectorTests
         Assert.Equal(MongotReadiness.NotServing, c.Latest!.Readiness);
         Assert.Equal(DiskStatus.Ok, c.Latest.Disk!.Status);
         Assert.Equal(T0, c.Latest.At);
+    }
+
+    [Fact]
+    public async Task A_down_mongod_does_not_freeze_the_snapshot()
+    {
+        var (c, m, d, _, _) = Make();
+        await c.CollectOnceAsync(default);
+        d.Error = new TimeoutException("mongod is down");
+        m.Readiness = MongotReadiness.Unreachable;
+
+        await c.CollectOnceAsync(default);
+
+        Assert.Equal(MongotReadiness.Unreachable, c.Latest!.Readiness);
+        Assert.Null(c.Latest.Disk);
     }
 }

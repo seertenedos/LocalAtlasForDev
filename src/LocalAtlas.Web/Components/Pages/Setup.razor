@@ -10,7 +10,7 @@
 <h1>Setup</h1>
 <p class="intro">
     LocalAtlas checks these steps every time it starts, applies the settings the database image cannot take
-    at startup, and keeps checking until everything passes.
+    at startup, and keeps checking while it runs.
 </p>
 
 <section class="summary">
@@ -31,7 +31,7 @@
         <dt>mongod</dt>
         <dd data-test="mongod-version">@(_report?.Versions?.Mongod ?? "unknown")</dd>
         <dt>Last checked</dt>
-        <dd>@(_report is null ? "not yet" : _report.FinishedAt.ToLocalTime().ToString("HH:mm:ss"))</dd>
+        <dd>@if (_report is null) { <text>not yet</text> } else { <LocalTime Value="_report.FinishedAt" Format="HH:mm:ss" /> }</dd>
     </dl>
 
     @if (_report?.CompatibilityWarning is { } warning)
@@ -39,7 +39,7 @@
         <p class="warning" role="alert">@warning</p>
     }
 
-    <button type="button" @onclick="RunAgain" disabled="@State.IsRunning">Run checks again</button>
+    <button type="button" class="si-btn" @onclick="RunAgain" disabled="@State.IsRunning">Run checks again</button>
 </section>
 
 <ol class="steps">

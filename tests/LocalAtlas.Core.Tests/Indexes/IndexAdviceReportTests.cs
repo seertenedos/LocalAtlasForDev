@@ -188,4 +188,66 @@ public class IndexAdviceReportTests
         var suggestion = Assert.Single(report.Suggestions);
         Assert.Equal("equality on customerId; distinct on status, or equality on customerId, status", suggestion.Why);
     }
+
+    // Merging
+
+    [Fact]
+    public void Equality_fields_in_a_different_order_need_the_same_index()
+    {
+        var report = Build([
+            ProfileFixtures.Find("""{"customerId":7,"region":"au"}"""),
+            ProfileFixtures.Find("""{"region":"au","customerId":7}"""),
+        ]);
+
+        Assert.Equal(2, Assert.Single(report.Suggestions).Queries.Count);
+    }
+
+    [Fact]
+    public void A_need_that_a_longer_suggestion_serves_joins_it_and_steers_its_field_order()
+    {
+        var report = Build([
+            ProfileFixtures.Find("""{"status":"paid","customerId":7}""", sort: """{"createdAt":-1}""", sortStage: true),
+            ProfileFixtures.Find("""{"customerId":7}"""),
+        ]);
+
+        var suggestion = Assert.Single(report.Suggestions);
+        Assert.Equal("customerId:1, status:1, createdAt:-1", Ix.Text(suggestion.Keys));
+        Assert.Equal(2, suggestion.Queries.Count);
+    }
+
+    [Fact]
+    public void Needs_no_single_index_can_serve_stay_apart()
+    {
+        var report = Build([
+            ProfileFixtures.Find("""{"a":1,"b":1}"""),
+            ProfileFixtures.Find("""{"a":1}"""),
+            ProfileFixtures.Find("""{"b":1}"""),
+        ]);
+
+        Assert.Equal(["a:1, b:1", "b:1"], report.Suggestions.Select(s => Ix.Text(s.Keys)).Order());
+    }
+
+    [Fact]
+    public void The_same_fields_in_different_databases_are_separate_suggestions()
+    {
+        var log = new SlowQueryLog();
+        log.Add(ProfileFixtures.Find("""{"a":1}"""));
+        log.Add(ProfileFixtures.Find("""{"a":1}""", ns: "crm.orders"));
+        var report = IndexAdviceReport.Build(log.Snapshot(),
+            [new CollectionIndexes("shop", "orders", [Ix.Id]), new CollectionIndexes("crm", "orders", [Ix.Id])], Now);
+
+        Assert.Equal(["crm", "shop"], report.Suggestions.Select(s => s.Database).Order());
+    }
+
+    [Fact]
+    public void Traffic_from_mongot_and_the_backup_tools_gets_no_advice()
+    {
+        var report = Build([
+            ProfileFixtures.Find("""{"a":1}""", app: "mongot steady state sync"),
+            ProfileFixtures.Find("""{"b":1}""", app: "mongodump"),
+        ]);
+
+        Assert.Empty(report.Suggestions);
+        Assert.Empty(report.Declined);
+    }
 }

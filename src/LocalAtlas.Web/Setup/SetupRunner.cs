@@ -7,7 +7,7 @@ namespace LocalAtlas.Web.Setup;
 /// Runs setup at startup and keeps it true: retries while any step fails, then sweeps profiling onto new
 /// databases. A "Run checks again" request from the Setup page starts a full run at once.
 /// </summary>
-public sealed class SetupRunner(SetupSequence sequence, SetupState state, SetupOptions options, ILogger<SetupRunner> log)
+public sealed class SetupRunner(SetupSequence sequence, SetupState state, SetupOptions options, TimeProvider clock, ILogger<SetupRunner> log)
     : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -30,10 +30,7 @@ public sealed class SetupRunner(SetupSequence sequence, SetupState state, SetupO
                 }
                 else
                 {
-                    foreach (var step in await sequence.SweepAsync(stoppingToken))
-                    {
-                        state.UpdateStep(step);
-                    }
+                    state.UpdateSteps(await sequence.SweepAsync(stoppingToken), clock.GetUtcNow());
                 }
 
                 var passed = state.LastReport?.AllDone == true;

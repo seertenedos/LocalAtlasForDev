@@ -47,7 +47,7 @@ public sealed class MetricsCollector
         };
 
         DiskAssessmentResult? assessment = null;
-        if (await _disk.ReadAsync(ct) is { } usage)
+        if (await ReadDiskAsync(ct) is { } usage)
         {
             batch[MetricNames.DiskFreeBytes] = usage.FreeBytes;
             batch[MetricNames.DiskUsedPercent] = usage.UsedPercent;
@@ -60,6 +60,19 @@ public sealed class MetricsCollector
         }
         _history.RecordBatch(batch);
         _latest = new MetricsSnapshot(now, readiness, assessment);
+    }
+
+    /// <summary>Null when mongod is down, so that the rest of the pass is still recorded.</summary>
+    private async Task<DiskUsage?> ReadDiskAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await _disk.ReadAsync(ct);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     private async Task AddMongotMetricsAsync(Dictionary<string, double> batch, DateTimeOffset now, CancellationToken ct)

@@ -19,10 +19,13 @@
 }
 
 <p class="toolbar">
-    <button type="button" @onclick="Clear">Clear and start again</button>
+    <button type="button" class="si-btn" @onclick="Clear">Clear and start again</button>
+    <label title="Queries made by the search engine keeping its indexes in step, and by the backup tools">
+        <input type="checkbox" id="sq-internal" checked="@_showInternal" @onchange="ToggleInternal" /> Show internal traffic
+    </label>
     @if (Monitor.Status.LastSuccess is { } last)
     {
-        <span class="muted">Profiler last read @Display.Time(last)</span>
+        <span class="muted">Profiler last read <LocalTime Value="last" /></span>
     }
 </p>
 
@@ -64,6 +67,7 @@
                             @if (q.InMemorySort) { <span class="flag bad" title="No index gave the sort order, so the server sorted in memory.">In-memory sort</span> }
                             @if (q.ReturnsSummary) { <span class="flag" title="Returns a count, groups or distinct values, so a high ratio is expected.">Summary</span> }
                             @if (q.Shape.HasCollation) { <span class="flag">Collation</span> }
+                            @if (q.IsInternal) { <span class="flag" title="Made by the search engine or the backup tools, not by your application.">Internal</span> }
                         </div>
                     </td>
                     <td class="num @(q.ExaminedPerReturned >= 10 && !q.ReturnsSummary ? "bad" : "")">@Display.Ratio(q.ExaminedPerReturned)</td>
@@ -122,9 +126,10 @@
 
 @code {
     private readonly CancellationTokenSource _cts = new();
+    private bool _showInternal;
     private SlowQueryReport _report = new([], []);
 
-    protected override void OnInitialized() => _report = Monitor.Snapshot();
+    protected override void OnInitialized() => _report = Monitor.Snapshot(_showInternal);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -135,7 +140,7 @@
         {
             while (await timer.WaitForNextTickAsync(_cts.Token))
             {
-                _report = Monitor.Snapshot();
+                _report = Monitor.Snapshot(_showInternal);
                 await InvokeAsync(StateHasChanged);
             }
         }
@@ -145,10 +150,16 @@
         }
     }
 
+    private void ToggleInternal(ChangeEventArgs e)
+    {
+        _showInternal = e.Value is true;
+        _report = Monitor.Snapshot(_showInternal);
+    }
+
     private void Clear()
     {
         Monitor.Clear();
-        _report = Monitor.Snapshot();
+        _report = Monitor.Snapshot(_showInternal);
     }
 
     public void Dispose() => _cts.Cancel();

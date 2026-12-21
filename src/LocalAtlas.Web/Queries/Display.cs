@@ -14,12 +14,11 @@ public static class Display
 
     public static string Millis(double value) => value.ToString(value >= 10 ? "N0" : "0.##", CultureInfo.InvariantCulture);
 
-    public static string Time(DateTimeOffset value) => value.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
-
     public static string Keys(IEnumerable<IndexKey> keys) => "{ " + string.Join(", ", keys.Select(k => $"{k.Field}: {k.Kind}")) + " }";
 
     public static string Duration(TimeSpan value) =>
         value.TotalDays >= 2 ? $"{(int)value.TotalDays} days"
         : value.TotalHours >= 2 ? $"{(int)value.TotalHours} hours"
-        : $"{Math.Max(1, (int)value.TotalMinutes)} minutes";
+        : (int)value.TotalMinutes <= 1 ? "1 minute"
+        : $"{(int)value.TotalMinutes} minutes";
 }

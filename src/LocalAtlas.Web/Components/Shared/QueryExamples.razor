@@ -4,7 +4,7 @@
 @* The most wasteful recorded runs of one query shape, with their real values. *@
 <div class="examples">
     <div class="muted">
-        Seen @Display.Time(Query.FirstSeen) to @Display.Time(Query.LastSeen).
+        Seen <LocalTime Value="Query.FirstSeen" /> to <LocalTime Value="Query.LastSeen" />.
         @if (Query.PlanSummaries.Count > 0)
         {
             <span>Plan: @string.Join(" | ", Query.PlanSummaries)</span>

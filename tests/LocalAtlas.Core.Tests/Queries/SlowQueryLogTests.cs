@@ -160,10 +160,51 @@ public class SlowQueryLogTests
     }
 
     [Fact]
+    public void Internal_queries_do_not_push_out_the_applications_queries()
+    {
+        var log = new SlowQueryLog(maxShapes: 1);
+        var t = new DateTimeOffset(2026, 12, 21, 1, 0, 0, TimeSpan.Zero);
+        log.Add(ProfileFixtures.Find("""{"a":1}""") with { Timestamp = t });
+        log.Add(ProfileFixtures.Find("""{"b":1}""", app: "mongodump") with { Timestamp = t.AddMinutes(1) });
+        log.Add(ProfileFixtures.Find("""{"c":1}""", app: "mongodump") with { Timestamp = t.AddMinutes(2) });
+
+        Assert.Equal("""{"a":"?"}""", Assert.Single(log.Snapshot().Queries).Shape.FilterShape);
+        Assert.Equal(2, log.Snapshot(includeInternal: true).Queries.Count);
+    }
+
+    [Fact]
     public void Clear_forgets_everything()
     {
         var log = LogOf(ProfileFixtures.Find("""{"a":1}"""));
         log.Clear();
         Assert.Empty(log.Snapshot().Queries);
+    }
+
+    [Theory]
+    [InlineData("mongot steady state sync")]
+    [InlineData("mongot")]
+    [InlineData("mongodump")]
+    [InlineData("mongorestore")]
+    public void Traffic_from_the_stacks_own_helpers_is_left_out_unless_asked_for(string app)
+    {
+        var log = LogOf(ProfileFixtures.Find("{}", app: app));
+
+        Assert.Empty(log.Snapshot().Queries);
+        Assert.True(Assert.Single(log.Snapshot(includeInternal: true).Queries).IsInternal);
+    }
+
+    [Fact]
+    public void An_application_whose_name_only_starts_like_a_helper_is_kept()
+    {
+        Assert.False(Assert.Single(LogOf(ProfileFixtures.Find("{}", app: "mongotastic-shop")).Snapshot().Queries).IsInternal);
+    }
+
+    [Fact]
+    public void A_backup_reading_a_collection_does_not_add_to_the_applications_own_query()
+    {
+        var log = LogOf(ProfileFixtures.Find("{}", docs: 10), ProfileFixtures.Find("{}", docs: 5000, app: "mongodump"));
+
+        Assert.Equal(10, Assert.Single(log.Snapshot().Queries).DocsExamined);
+        Assert.Equal(2, log.Snapshot(includeInternal: true).Queries.Count);
     }
 }

@@ -25,7 +25,7 @@ public sealed record IndexAdviceReport(
 
     public static IndexAdviceReport Build(SlowQueryReport queries, IReadOnlyList<CollectionIndexes> collections, DateTimeOffset now)
     {
-        var suggestions = new Dictionary<string, (IndexAdvice.Suggest Advice, List<QueryShapeStats> Queries, List<string> Whys)>();
+        var needs = new List<(IndexAdvice.Suggest Advice, QueryShapeStats Query)>();
         var declined = new List<DeclinedAdvice>();
         var covered = new List<CoveredQuery>();
 
@@ -42,11 +42,7 @@ public sealed record IndexAdviceReport(
             switch (IndexAdvisor.Advise(query.Shape, existing))
             {
                 case IndexAdvice.Suggest suggest:
-                    var key = $"{query.Shape.Database}.{query.Shape.Collection}|{string.Join(",", suggest.Keys.Select(k => $"{k.Field}:{k.Kind}"))}";
-                    if (!suggestions.TryGetValue(key, out var group))
-                        suggestions[key] = group = (suggest, [], []);
-                    group.Queries.Add(query);
-                    if (!group.Whys.Contains(suggest.Why)) group.Whys.Add(suggest.Why);
+                    needs.Add((suggest, query));
                     break;
                 case IndexAdvice.Declined decline:
                     declined.Add(new DeclinedAdvice(query, decline.Reason));
@@ -57,14 +53,14 @@ public sealed record IndexAdviceReport(
             }
         }
 
-        var ordered = suggestions.Values
-            .Select(g =>
-            {
-                var shape = g.Queries[0].Shape;
-                return new IndexSuggestion(
-                    shape.Database, shape.Collection, g.Advice.Keys, string.Join(", or ", g.Whys), g.Advice.Note,
-                    CreateCommand(shape.Database, shape.Collection, g.Advice.Keys), g.Queries);
-            })
+        var ordered = needs
+            .GroupBy(n => (n.Query.Shape.Database, n.Query.Shape.Collection))
+            .SelectMany(g => Merge(g.ToList()).Select(m => new IndexSuggestion(
+                g.Key.Database, g.Key.Collection, m.Plan.Keys,
+                string.Join(", or ", m.Needs.Select(n => n.Advice.Why).Distinct()),
+                m.Needs.Select(n => n.Advice.Note).OfType<string>().Distinct().ToList() is { Count: > 0 } notes ? string.Join(" ", notes) : null,
+                CreateCommand(g.Key.Database, g.Key.Collection, m.Plan.Keys),
+                m.Needs.Select(n => n.Query).ToList())))
             .OrderByDescending(s => s.Queries.Sum(q => q.DocsExamined))
             .ToList();
 
@@ -72,6 +68,31 @@ public sealed record IndexAdviceReport(
             ordered, declined, covered,
             IndexUsageAnalyzer.FindUnused(collections, now),
             IndexUsageAnalyzer.FindRedundant(collections));
+    }
+
+    /// <summary>
+    /// The fewest indexes that serve every need, near enough: longest first, and a need that an index already chosen
+    /// can serve joins it instead of adding another. The shortest such index is the closest fit.
+    /// </summary>
+    private static List<(IndexPlan Plan, List<(IndexAdvice.Suggest Advice, QueryShapeStats Query)> Needs)> Merge(
+        List<(IndexAdvice.Suggest Advice, QueryShapeStats Query)> needs)
+    {
+        var chosen = new List<(IndexPlan Plan, List<(IndexAdvice.Suggest Advice, QueryShapeStats Query)> Needs)>();
+        foreach (var need in needs.OrderByDescending(n => n.Advice.Keys.Count))
+        {
+            var fit = chosen
+                .Select((c, i) => (Index: i, Plan: c.Plan.ServeAlso(need.Advice.Plan)))
+                .Where(c => c.Plan is not null)
+                .OrderBy(c => c.Plan!.Keys.Count)
+                .FirstOrDefault();
+            if (fit.Plan is null) chosen.Add((need.Advice.Plan, [need]));
+            else
+            {
+                chosen[fit.Index].Needs.Add(need);
+                chosen[fit.Index] = (fit.Plan, chosen[fit.Index].Needs);
+            }
+        }
+        return chosen;
     }
 
     /// <summary>

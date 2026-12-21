@@ -1,0 +1,14 @@
+@using System.Globalization
+
+@* A moment in the reader's own time zone. The server only knows UTC, so it renders UTC and says so;
+   wwwroot/local-time.js rewrites the text in the browser. Hovering shows UTC. *@
+<time datetime="@Value.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss'Z'", CultureInfo.InvariantCulture)" data-local-time="@Format" title="@Utc("yyyy-MM-dd HH:mm:ss")">@Utc(Format)</time>
+
+@code {
+    [Parameter, EditorRequired] public DateTimeOffset Value { get; set; }
+
+    /// <summary>Made of yyyy, MM, dd, HH, mm and ss, which the script understands too.</summary>
+    [Parameter] public string Format { get; set; } = "yyyy-MM-dd HH:mm";
+
+    private string Utc(string format) => Value.UtcDateTime.ToString(format + " 'UTC'", CultureInfo.InvariantCulture);
+}
