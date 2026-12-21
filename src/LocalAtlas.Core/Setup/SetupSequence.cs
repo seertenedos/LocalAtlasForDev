@@ -217,8 +217,15 @@ public sealed class SetupSequence(
     {
         try
         {
-            await probe.PrepareAsync(ct);
             var deadline = clock.GetUtcNow() + options.ProbeTimeout;
+
+            // Creating the index goes through mongod to mongot over gRPC, which can refuse for a while after
+            // /ready first reports serving (seen in CI), so creation is retried like the polls below.
+            var prepared = await RetryUntilAsync(deadline, async () => { await probe.PrepareAsync(ct); return true; }, ct);
+            if (!prepared.Ok)
+            {
+                return (false, $"Could not create the test search index.{prepared.LastError}");
+            }
 
             var queryable = await RetryUntilAsync(deadline, async () => await probe.IsQueryableAsync(ct), ct);
             if (!queryable.Ok)

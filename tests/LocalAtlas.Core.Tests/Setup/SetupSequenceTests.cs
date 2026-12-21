@@ -167,6 +167,13 @@ public class SetupSequenceTests
     }
 
     [Fact]
+    public async Task Probe_retries_index_creation_while_mongot_warms_up()
+    {
+        _probe.PrepareErrors = 3;
+        Assert.Equal(StepState.Done, Step(await Sequence().RunAsync(null, CancellationToken.None), SetupSteps.SearchProbe).State);
+    }
+
+    [Fact]
     public async Task Probe_error_is_reported_raw()
     {
         _probe.PrepareError = new MongoAdminException(MongoAdminFailure.CommandFailed, "Error connecting to Search Index Management service.");

@@ -92,12 +92,15 @@ internal sealed class FakeProbe(FakeTimeProvider clock) : ISearchProbe
     public int QueryErrors;
     public int HitsAfterQueries = 1;
     public Exception? PrepareError;
+    public int PrepareErrors;
     public int Polls, Queries;
     public bool Prepared, CleanedUp;
 
     public Task PrepareAsync(CancellationToken ct)
     {
+        clock.Advance(TimeSpan.FromSeconds(1));
         if (PrepareError is not null) return Task.FromException(PrepareError);
+        if (PrepareErrors-- > 0) return Task.FromException(new MongoAdminException(MongoAdminFailure.CommandFailed, "gRPC stream establishment was cancelled"));
         Prepared = true;
         return Task.CompletedTask;
     }
