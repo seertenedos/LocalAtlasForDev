@@ -1,0 +1,152 @@
+using LocalAtlas.Core.Indexes;
+using LocalAtlas.Core.Queries;
+using LocalAtlas.Core.Tests.Queries;
+
+namespace LocalAtlas.Core.Tests.Indexes;
+
+public class IndexAdviceReportTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+
+    private static IndexAdviceReport Build(IEnumerable<ProfiledOperation> ops, params IndexInfo[] ordersIndexes)
+    {
+        var log = new SlowQueryLog();
+        foreach (var op in ops) log.Add(op);
+        return IndexAdviceReport.Build(log.Snapshot(), [new CollectionIndexes("shop", "orders", [Ix.Id, .. ordersIndexes])], Now);
+    }
+
+    [Fact]
+    public void A_collection_scan_gets_a_suggestion_with_the_query_it_came_from_and_a_command_to_create_it()
+    {
+        var report = Build([ProfileFixtures.Find("""{"customerId":7}""", sort: """{"createdAt":-1}""", sortStage: true)]);
+
+        var suggestion = Assert.Single(report.Suggestions);
+        Assert.Equal("shop", suggestion.Database);
+        Assert.Equal("orders", suggestion.Collection);
+        Assert.Equal("customerId:1, createdAt:-1", Ix.Text(suggestion.Keys));
+        Assert.Equal("""db.getSiblingDB("shop").getCollection("orders").createIndex({ "customerId": 1, "createdAt": -1 })""", suggestion.CreateCommand);
+        Assert.Equal("""{"customerId":"?"}""", Assert.Single(suggestion.Queries).Shape.FilterShape);
+    }
+
+    [Fact]
+    public void Shapes_that_need_the_same_index_share_one_suggestion()
+    {
+        var report = Build([
+            ProfileFixtures.Find("""{"customerId":7}"""),
+            ProfileFixtures.Parsed("update", "\"customerId\":12"),
+            ProfileFixtures.Find("""{"status":"x"}"""),
+        ]);
+
+        Assert.Equal(2, report.Suggestions.Count);
+        Assert.Equal(2, report.Suggestions.Single(s => s.Keys[0].Field == "customerId").Queries.Count);
+    }
+
+    [Fact]
+    public void Suggestions_are_ordered_by_how_many_documents_their_queries_examined()
+    {
+        var report = Build([
+            ProfileFixtures.Find("""{"a":1}""", docs: 100),
+            ProfileFixtures.Find("""{"b":1}""", docs: 9000),
+        ]);
+
+        Assert.Equal(["b", "a"], report.Suggestions.Select(s => s.Keys[0].Field));
+    }
+
+    [Fact]
+    public void Efficient_queries_get_no_advice()
+    {
+        var report = Build([ProfileFixtures.Find("""{"zip":1}""", plan: "IXSCAN { zip: 1 }", docs: 10, keys: 10, returned: 10)]);
+
+        Assert.Empty(report.Suggestions);
+        Assert.Empty(report.Declined);
+    }
+
+    [Fact]
+    public void An_index_scan_that_reads_far_more_than_it_returns_gets_advice()
+    {
+        var report = Build(
+            [ProfileFixtures.Find("""{"status":"paid","customerId":7}""", plan: "IXSCAN { status: 1 }", docs: 700, keys: 700, returned: 10)],
+            Ix.Index("status_1", "status"));
+
+        Assert.Equal("status:1, customerId:1", Ix.Text(Assert.Single(report.Suggestions).Keys));
+    }
+
+    [Fact]
+    public void A_summary_that_uses_an_index_is_not_flagged_for_its_ratio_alone()
+    {
+        var report = Build([ProfileFixtures.Aggregate(
+            """[{"$match":{"status":"paid"}},{"$group":{"_id":null,"n":{"$sum":1}}}]""", plan: "IXSCAN { status: 1 }", docs: 700, returned: 1)]);
+
+        Assert.Empty(report.Suggestions);
+    }
+
+    [Fact]
+    public void Shapes_the_advisor_does_not_understand_are_listed_with_the_reason()
+    {
+        var report = Build([ProfileFixtures.Parsed("query", "\"$or\""), ProfileFixtures.Parsed("query", "$regularExpression")]);
+
+        Assert.Empty(report.Suggestions);
+        Assert.Equal(2, report.Declined.Count);
+        Assert.Contains(report.Declined, d => d.Reason.Contains("$or"));
+        Assert.Contains(report.Declined, d => d.Reason.Contains("regular expression"));
+    }
+
+    [Fact]
+    public void Search_queries_are_left_out_altogether()
+    {
+        var report = Build([ProfileFixtures.Aggregate("""[{"$search":{"text":{"query":"x","path":"name"}}}]""", plan: null)]);
+
+        Assert.Empty(report.Suggestions);
+        Assert.Empty(report.Declined);
+    }
+
+    [Fact]
+    public void A_full_scan_by_design_is_left_out()
+    {
+        var report = Build([ProfileFixtures.Find("{}")]);
+
+        Assert.Empty(report.Suggestions);
+        Assert.Empty(report.Declined);
+    }
+
+    [Fact]
+    public void A_wasteful_query_that_an_existing_index_should_serve_is_listed_as_already_covered()
+    {
+        var report = Build([ProfileFixtures.Find("""{"customerId":7}""")], Ix.Index("customerId_1", "customerId"));
+
+        Assert.Empty(report.Suggestions);
+        var covered = Assert.Single(report.AlreadyCovered);
+        Assert.Equal("customerId_1", covered.IndexName);
+    }
+
+    [Fact]
+    public void Indexes_of_another_collection_do_not_count()
+    {
+        var log = new SlowQueryLog();
+        log.Add(ProfileFixtures.Find("""{"customerId":7}"""));
+        var report = IndexAdviceReport.Build(
+            log.Snapshot(), [new CollectionIndexes("shop", "customers", [Ix.Index("customerId_1", "customerId")])], Now);
+
+        Assert.Single(report.Suggestions);
+    }
+
+    [Fact]
+    public void Unused_and_redundant_indexes_are_part_of_the_report()
+    {
+        var report = Build([],
+            Ix.Index("a_1", "a") with { Ops = 0, Since = Now.AddMinutes(-30) },
+            Ix.Index("a_1_b_1", "a", "b") with { Ops = 4, Since = Now.AddMinutes(-30) });
+
+        Assert.Equal("a_1", Assert.Single(report.Unused).Index.Name);
+        Assert.Equal("a_1", Assert.Single(report.Redundant).Index.Name);
+    }
+
+    [Fact]
+    public void Create_command_escapes_names()
+    {
+        var op = ProfileFixtures.Find("""{"we\"ird":1}""");
+
+        var command = Assert.Single(Build([op]).Suggestions).CreateCommand;
+        Assert.Contains("""{ "we\"ird": 1 }""", command);
+    }
+}
