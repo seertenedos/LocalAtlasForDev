@@ -16,6 +16,10 @@ public class ServiceRegistrationTests
         var sp = new ServiceCollection().AddLocalAtlasInfrastructure().BuildServiceProvider(validateScopes: true);
         Assert.NotNull(sp.GetRequiredService<IMongotClient>());
         Assert.NotNull(sp.GetRequiredService<IMetricHistory>());
+        Assert.NotNull(sp.GetRequiredService<IMongoAdmin>());
+        Assert.NotNull(sp.GetRequiredService<ISearchProbe>());
+        Assert.NotNull(sp.GetRequiredService<LocalAtlas.Core.Setup.SetupSequence>());
+        Assert.Same(sp.GetRequiredService<LocalAtlas.Core.Setup.SetupState>(), sp.GetRequiredService<LocalAtlas.Core.Setup.SetupState>());
     }
 
     [Fact]

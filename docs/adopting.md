@@ -55,6 +55,8 @@ before the first `up`: the user is created once, on an empty data volume.
 | `LOCALATLAS_UI_PORT` | `5080` | Host port for the UI |
 | `MONGODB_VERSION` | `9.0.9` | atlas-local image tag |
 | `MONGOT_JAVA_OPTIONS` | `-Xms512m -Xmx512m` | Heap for the bundled Search engine |
+| `LOCALATLAS_CACHE_SIZE_MB` | `512` | WiredTiger cache the app applies at runtime (0 = mongod default) |
+| `LOCALATLAS_PROFILE_SIZE_MB` | `16` | Profiler buffer (`system.profile`) per database |
 
 If you already run something on 27017, set `LOCALATLAS_MONGO_PORT` rather than editing the compose file.
 
