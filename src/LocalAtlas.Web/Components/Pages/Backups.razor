@@ -6,6 +6,7 @@
 @using LocalAtlas.Core.Metrics
 @using LocalAtlas.Core.Ports
 @using LocalAtlas.Core.Search
+@using Microsoft.AspNetCore.Components.Forms
 @inject BackupService Service
 @inject IDiskSpaceProbe Disk
 
@@ -16,6 +17,10 @@
     <div class="bk-actions">
         <input id="bk-note" class="bk-note" placeholder="Note (optional)" maxlength="200" @bind="_note" @bind:event="oninput" disabled="@Busy" />
         <button class="si-btn si-primary" id="bk-create" @onclick="CreateAsync" disabled="@Busy">Back up now</button>
+        <label class="si-btn bk-upload @(Busy ? "bk-disabled" : "")" title="Add a backup zip downloaded from this page">
+            Upload…
+            <InputFile @key="_uploadKey" id="bk-upload" accept=".zip,application/zip" OnChange="UploadAsync" disabled="@Busy" />
+        </label>
     </div>
 </div>
 
@@ -106,7 +111,7 @@ else if (_listError is not null)
 }
 else if (_backups.Count == 0)
 {
-    <p id="bk-empty">No backups yet. Use <strong>Back up now</strong> to take one.</p>
+    <p id="bk-empty">No backups yet. Use <strong>Back up now</strong> to take one, or <strong>Upload…</strong> to add one you downloaded.</p>
 }
 else
 {
@@ -167,7 +172,7 @@ else
     </table>
     <p class="si-hint">
         Backups live in the backups volume (set <code>LOCALATLAS_BACKUP_PATH</code> to keep them in a folder on your machine
-        instead). A downloaded zip unpacked into that folder shows up here again.
+        instead). <strong>Upload…</strong> adds a downloaded zip back to this list; then use Restore.
     </p>
 }
 
@@ -181,6 +186,7 @@ else
     private string? _deleteId;
     private bool _backupFirst = true;
     private bool _submitting;
+    private int _uploadKey; // a fresh InputFile after each upload, so picking the same file again works
 
     private bool Busy => _submitting || Service.Current is not null;
 
@@ -236,6 +242,26 @@ else
         return outcome;
     });
 
+    private Task UploadAsync(InputFileChangeEventArgs e) => RunAsync(async () =>
+    {
+        var file = e.File;
+        var max = Service.UploadLimits.MaxZipBytes;
+        if (file.Size > max)
+        {
+            return new BackupOutcome(BackupOperationKind.Import, false,
+                $"{file.Name} is {DisplayFormat.Bytes(file.Size)}, more than the {DisplayFormat.Bytes(max)} this app accepts.", []);
+        }
+        try
+        {
+            await using var stream = file.OpenReadStream(max);
+            return await Service.ImportAsync(stream, CancellationToken.None);
+        }
+        finally
+        {
+            _uploadKey++;
+        }
+    });
+
     private Task RestoreAsync(string id) => RunAsync(async () =>
     {
         _restoreId = null;
@@ -266,6 +292,7 @@ else
     {
         BackupOperationKind.Restore => $"Restoring {a.BackupId}",
         BackupOperationKind.Delete => $"Deleting {a.BackupId}",
+        BackupOperationKind.Import => "Uploading",
         _ => "Backing up",
     };
 

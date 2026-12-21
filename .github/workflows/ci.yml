@@ -234,6 +234,13 @@ jobs:
           curl -fsS -o backup.zip "$api/$id/download"
           unzip -l backup.zip | grep -q "$id/backup.json"
           curl -fsS -X DELETE -H 'X-LocalAtlas: 1' "$api/$id" | jq -e .succeeded
+          # Upload the downloaded zip, then restore from it.
+          out=$(curl -sS -X POST -H 'X-LocalAtlas: 1' -H 'Content-Type: application/zip' --data-binary @backup.zip "$api/upload"); echo "$out"
+          echo "$out" | jq -e --arg id "$id" '.succeeded and .backupId == $id'
+          q 'db.getSiblingDB("bk").items.deleteMany({})'
+          curl -fsS -X POST -H 'X-LocalAtlas: 1' "$api/$id/restore?backupFirst=false" | jq -e .succeeded
+          [ "$(q 'db.getSiblingDB("bk").items.countDocuments()')" = "3" ]
+          curl -fsS -X DELETE -H 'X-LocalAtlas: 1' "$api/$id" | jq -e .succeeded
           curl -fsS http://127.0.0.1:5080/backups | grep -q "Backups"
       # Playwright drives every page in a real browser against this same stack. It runs in Playwright's own
       # image (the runner's OS is newer than Playwright supports) on the host network, so 127.0.0.1:5080

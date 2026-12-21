@@ -61,6 +61,7 @@ public static class ServiceCollectionExtensions
         {
             // The setup check's own scratch database is not user data.
             ExcludedDatabases = [sp.GetRequiredService<SetupOptions>().ProbeDatabase],
+            MaxUploadBytes = sp.GetRequiredService<BackupOptions>().MaxUploadMb * 1024 * 1024,
         });
         services.AddSingleton<BackupService>();
         return services;

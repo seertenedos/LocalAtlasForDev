@@ -140,6 +140,31 @@ public class BackupsPageTests : BunitContext
     }
 
     [Fact]
+    public void Uploading_a_downloaded_zip_adds_it_to_the_list()
+    {
+        _store.ImportResult = Manifest("20261220-100000");
+        var cut = RenderLoaded();
+
+        cut.FindComponent<Microsoft.AspNetCore.Components.Forms.InputFile>()
+            .UploadFiles(InputFileContent.CreateFromBinary([1, 2, 3], "localatlas-backup-20261220-100000.zip"));
+
+        cut.WaitForAssertion(() => Assert.Contains("Uploaded backup 20261220-100000", cut.Find("#bk-outcome").TextContent));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("tr[data-backup='20261220-100000']")));
+    }
+
+    [Fact]
+    public void An_invalid_upload_shows_why()
+    {
+        _store.ImportError = new BackupImportException("The zip has no backup.json, so it is not a LocalAtlas backup.");
+        var cut = RenderLoaded();
+
+        cut.FindComponent<Microsoft.AspNetCore.Components.Forms.InputFile>()
+            .UploadFiles(InputFileContent.CreateFromBinary([1], "other.zip"));
+
+        cut.WaitForAssertion(() => Assert.Contains("no backup.json", cut.Find("#bk-outcome.bk-bad").TextContent));
+    }
+
+    [Fact]
     public void Cancelling_a_restore_does_nothing()
     {
         _store.Add(Manifest("20261220-100000"));

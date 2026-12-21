@@ -485,6 +485,70 @@ public class BackupServiceTests
         Assert.Equal(BackupService.MaxNoteLength, _store.Saved.Values.Single().Note!.Length);
     }
 
+    // ---- import ----
+
+    [Fact]
+    public async Task An_uploaded_backup_is_imported_and_listed()
+    {
+        _store.ImportResult = Manifest("20261220-100000");
+
+        var outcome = await _service.ImportAsync(new MemoryStream([1, 2, 3]), Ct);
+
+        Assert.True(outcome.Succeeded, outcome.Summary);
+        Assert.Equal(BackupOperationKind.Import, outcome.Kind);
+        Assert.Equal("20261220-100000", outcome.BackupId);
+        Assert.Contains("20261220-100000", _store.Saved.Keys);
+        Assert.Equal(_service.UploadLimits, _store.ImportLimits);
+    }
+
+    [Fact]
+    public async Task An_invalid_zip_is_refused_with_the_reason()
+    {
+        _store.ImportError = new BackupImportException("The zip has no backup.json.");
+
+        var outcome = await _service.ImportAsync(new MemoryStream(), Ct);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("no backup.json", outcome.Summary);
+    }
+
+    [Fact]
+    public async Task An_upload_that_names_a_protected_database_is_refused_before_unpacking()
+    {
+        _store.ImportResult = Manifest("20261220-100000", databases: ["app", "admin"]);
+
+        var outcome = await _service.ImportAsync(new MemoryStream(), Ct);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("admin", outcome.Summary);
+        Assert.Empty(_store.Saved);
+    }
+
+    [Fact]
+    public async Task A_backup_with_a_search_index_outside_its_databases_is_never_restored()
+    {
+        Databases("app");
+        _store.Add(Manifest("20261220-100000", indexes: [new SavedSearchIndex("shop", "items", "default", SearchIndexType.Search, Dynamic)]));
+
+        var outcome = await _service.RestoreAsync("20261220-100000", false, Ct);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("outside its databases", outcome.Summary);
+        Assert.Empty(_tools.Runs);
+    }
+
+    [Fact]
+    public async Task Upload_is_refused_when_the_disk_is_nearly_full()
+    {
+        _disk.Usage = new LocalAtlas.Core.Metrics.DiskUsage(1000, 100);
+        _store.ImportResult = Manifest("20261220-100000");
+
+        var outcome = await _service.ImportAsync(new MemoryStream(), Ct);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Empty(_store.Saved);
+    }
+
     // ---- list and delete ----
 
     [Fact]
