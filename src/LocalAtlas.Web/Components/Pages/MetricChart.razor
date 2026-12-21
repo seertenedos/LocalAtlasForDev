@@ -1,6 +1,6 @@
 @using LocalAtlas.Core.Metrics
 
-<figure class="metric-chart" data-series="@Series">
+<figure class="metric-chart" data-series="@Series" title="@Series">
     <figcaption>@Title <strong>@Latest</strong></figcaption>
     @if (_path.Length == 0)
     {
@@ -8,7 +8,7 @@
     }
     else
     {
-        <svg viewBox="0 0 @W @H" preserveAspectRatio="none" role="img" aria-label="@Title over time">
+        <svg viewBox="0 -4 @W @(H + 8)" preserveAspectRatio="none" role="img" aria-label="@Title over time">
             <path d="@_path" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
         </svg>
     }

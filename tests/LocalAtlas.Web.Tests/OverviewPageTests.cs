@@ -15,6 +15,7 @@ public class OverviewPageTests(WebApplicationFactory<Program> factory) : IClassF
         Assert.Contains("data-series=\"disk:used_percent\"", html);
         Assert.Contains("data-series=\"disk:free_bytes\"", html);
         Assert.Contains("virtual disk", html);
+        Assert.Contains("id=\"resources\"", html);
     }
 
     [Fact]
