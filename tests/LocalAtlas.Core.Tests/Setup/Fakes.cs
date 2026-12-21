@@ -55,6 +55,9 @@ internal sealed class FakeMongoAdmin : IMongoAdmin
 
     public Task<IReadOnlyList<BsonDocument>> ReadProfileAsync(string database, DateTimeOffset? from, int limit, CancellationToken ct) => throw new NotSupportedException();
 
+    public Task<IReadOnlyList<LocalAtlas.Core.QueryCheck.ViewDefinition>> ListViewsAsync(string database, CancellationToken ct) => throw new NotSupportedException();
+    public Task WriteProfileMarkerAsync(string database, string marker, CancellationToken ct) => throw new NotSupportedException();
+    public Task<DateTimeOffset?> FindProfileMarkerAsync(string database, string marker, CancellationToken ct) => throw new NotSupportedException();
     public Task<BsonDocument> GetServerStatusAsync(CancellationToken ct)
     {
         var cache = new BsonDocument();

@@ -190,3 +190,20 @@ public class ProfileEntryParserTests
         Assert.Equal("status", ProfileFixtures.Parsed("command", "\"distinct\"").DistinctKey);
     }
 }
+
+public class ClientBulkWriteTests
+{
+    // Entries as MongoDB 9.0.9 records them for the client-level bulkWrite command.
+    [Theory]
+    [InlineData("""{"update":0,"filter":{"n":2},"multi":false,"updateMods":{"$set":{"q":1}}}""", QueryKind.Update, 3)]
+    [InlineData("""{"delete":0,"filter":{"n":2},"multi":false}""", QueryKind.Delete, 4)]
+    public void Updates_and_deletes_are_read(string command, QueryKind kind, long returned)
+    {
+        var op = ProfileEntryParser.Parse($$"""{"op":"bulkWrite","ns":"shop.a","command":{{command}},"planSummary":"COLLSCAN","docsExamined":5,"nMatched":3,"ndeleted":4}""");
+        Assert.Equal((kind, returned, """{"n":2}"""), (op!.Kind, op.Returned, op.Filter!.ToJsonString()));
+    }
+
+    [Fact]
+    public void Inserts_are_not_queries() =>
+        Assert.Null(ProfileEntryParser.Parse("""{"op":"bulkWrite","ns":"shop.a","command":{"insert":0,"documents":[{"a":1}]}}"""));
+}

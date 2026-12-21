@@ -1,7 +1,9 @@
 using LocalAtlas.Core.Indexes;
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
+using LocalAtlas.Core.QueryCheck;
 using MongoDB.Bson;
+using MongoDB.Bson.IO;
 using MongoDB.Driver;
 using static LocalAtlas.Infrastructure.Mongo.MongoErrors;
 
@@ -39,6 +41,16 @@ public sealed class MongoAdmin(IMongoClient client, MongoOptions options) : IMon
             using var cursor = await client.GetDatabase(database)
                 .ListCollectionNamesAsync(new ListCollectionNamesOptions { Filter = filter }, ct);
             return (await cursor.ToListAsync(ct)).Where(n => !n.StartsWith("system.", StringComparison.Ordinal)).Order().ToArray();
+        });
+
+    public Task<IReadOnlyList<ViewDefinition>> ListViewsAsync(string database, CancellationToken ct) =>
+        Guard<IReadOnlyList<ViewDefinition>>(async () =>
+        {
+            var filter = new BsonDocument("type", "view");
+            using var cursor = await client.GetDatabase(database).ListCollectionsAsync(new ListCollectionsOptions { Filter = filter }, ct);
+            return (await cursor.ToListAsync(ct)).Select(v => new ViewDefinition(
+                v["name"].AsString, v["options"]["viewOn"].AsString,
+                v["options"]["pipeline"].ToJson(new JsonWriterSettings { OutputMode = JsonOutputMode.RelaxedExtendedJson }))).ToArray();
         });
 
     public async Task<ProfilingStatus> GetProfilingStatusAsync(string database, CancellationToken ct)
@@ -110,6 +122,19 @@ public sealed class MongoAdmin(IMongoClient client, MongoOptions options) : IMon
             // A capped collection's natural order is insertion order, which is ts order.
             return await client.GetDatabase(database).GetCollection<BsonDocument>("system.profile")
                 .Find(filter).Sort(new BsonDocument("$natural", 1)).Limit(limit).ToListAsync(ct);
+        });
+
+    public Task WriteProfileMarkerAsync(string database, string marker, CancellationToken ct) =>
+        // The collection does not exist, so the query costs nothing, and it is profiled all the same.
+        RunAsync(client.GetDatabase(database), new BsonDocument { ["find"] = "localatlas_marker", ["limit"] = 1, ["comment"] = marker }, ct);
+
+    public Task<DateTimeOffset?> FindProfileMarkerAsync(string database, string marker, CancellationToken ct) =>
+        Guard<DateTimeOffset?>(async () =>
+        {
+            // Newest first, because the marker is usually recent.
+            var entry = await client.GetDatabase(database).GetCollection<BsonDocument>("system.profile")
+                .Find(new BsonDocument("command.comment", marker)).Sort(new BsonDocument("$natural", -1)).Limit(1).FirstOrDefaultAsync(ct);
+            return entry is null ? null : new DateTimeOffset(entry["ts"].ToUniversalTime());
         });
 
     public Task<BsonDocument> GetServerStatusAsync(CancellationToken ct) => RunAsync(Admin, new("serverStatus", 1), ct);

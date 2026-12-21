@@ -206,6 +206,25 @@ jobs:
           [ "${seen:-}" = ok ] || { echo "the query never appeared on Slow queries"; exit 1; }
           curl -fsS http://127.0.0.1:5080/slow-queries | grep -q 'Collection scan'
           curl -fsS http://127.0.0.1:5080/index-advice | grep -q 'customerId: 1, total: -1'
+      # The check other projects run in their own CI, used as docs/query-check.md says: on a database that does
+      # not exist yet, an indexed query passes, a scan fails with the index to add, and a dropped database is no pass.
+      - name: Query check passes, fails and notices lost records
+        run: |
+          q() { docker compose exec -T mongod mongosh --quiet -u admin -p devpassword --authenticationDatabase admin --eval "const d = db.getSiblingDB('qc_ci'); $1"; }
+          check() { curl -sS --fail-with-body -X POST -H 'X-LocalAtlas: 1' "http://127.0.0.1:5080/api/query-check/$1"; }
+          check 'start?database=qc_ci'
+          q 'd.orders.createIndex({ customerId: 1 }); d.orders.insertMany(Array.from({ length: 500 }, (_, i) => ({ customerId: i % 25, total: i })));
+             d.orders.find({ customerId: 7 }).toArray(); d.orders.find().toArray();'
+          check finish
+          check 'start?database=qc_ci'
+          q 'd.orders.find({ total: 7 }).toArray();'
+          if out=$(check finish); then echo "a scan passed: $out"; exit 1; fi
+          echo "$out"; echo "$out" | grep -q 'FAILED'; echo "$out" | grep -qF 'Try an index on { total: 1 }'
+          check 'start?database=qc_ci'
+          q 'd.orders.find({ customerId: 7 }).toArray(); d.dropDatabase();'
+          if out=$(check finish); then echo "a dropped database passed: $out"; exit 1; fi
+          echo "$out"; echo "$out" | grep -q 'INCOMPLETE'
+          q 'd.dropDatabase()'
       # Backups end to end through the app image's own mongodump and mongorestore: data and a search index
       # are backed up, damaged, restored, and the index answers $search again.
       - name: Backup and restore round trip

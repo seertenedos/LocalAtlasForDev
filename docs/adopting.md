@@ -61,6 +61,10 @@ before the first `up`: the user is created once, on an empty data volume.
 
 If you already run something on 27017, set `LOCALATLAS_MONGO_PORT` rather than editing the compose file.
 
+## Catch missing indexes in CI
+
+The same stack can fail your build when your tests cause a collection scan: see [query-check.md](query-check.md).
+
 ## Gotchas
 
 - **Disk space.** Search (mongot) stops building indexes when the disk is about 85% full; indexes stay

@@ -4,6 +4,7 @@ using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
 using LocalAtlas.Core.Setup;
 using LocalAtlas.Core.Queries;
+using LocalAtlas.Core.QueryCheck;
 using LocalAtlas.Core.Resources;
 using LocalAtlas.Infrastructure;
 using LocalAtlas.Infrastructure.Backups;
@@ -37,6 +38,9 @@ builder.Services.AddSingleton<SlowQueryLog>();
 builder.Services.AddSingleton(sp => new SlowQueryMonitor(
     sp.GetRequiredService<IMongoAdmin>(), sp.GetRequiredService<SlowQueryLog>(), sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddHostedService<SlowQueryPoller>();
+// The CI check reads the profiler itself: it covers one test run, and it must notice lost entries.
+builder.Services.AddSingleton<QueryCheckSession>();
+builder.Services.AddHostedService<QueryCheckPoller>();
 builder.Services.AddSingleton<IndexChanger>();
 
 var app = builder.Build();
@@ -73,6 +77,7 @@ app.MapGet("/healthz/setup", (SetupState state) =>
     return Results.Json(body, statusCode: report?.AllDone == true ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
 });
 app.MapBackupEndpoints();
+app.MapQueryCheckEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

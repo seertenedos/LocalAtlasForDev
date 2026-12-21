@@ -66,6 +66,11 @@ New GitHub packages are private until the owner makes them public; if the pull i
 Disk space matters more than it looks: mongot will not build search indexes once the disk is about 85% full,
 and the Overview and Search indexes pages warn before that.
 
+## Fail your CI build on collection scans
+
+Two HTTP calls around your application's tests fail the build when a query scanned a collection, and suggest the
+index it needed. See [docs/query-check.md](docs/query-check.md).
+
 ## Compass and mongosh
 
 Compass and mongosh connect with the string above and work for data browsing, queries and standard indexes.

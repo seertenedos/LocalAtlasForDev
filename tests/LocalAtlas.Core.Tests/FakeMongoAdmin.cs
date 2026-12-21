@@ -1,6 +1,7 @@
 using LocalAtlas.Core.Indexes;
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
+using LocalAtlas.Core.QueryCheck;
 using MongoDB.Bson;
 
 namespace LocalAtlas.Core.Tests;
@@ -103,14 +104,49 @@ public sealed class FakeMongoAdmin : IMongoAdmin
     }
 
     public Task<ProfilingStatus> GetProfilingStatusAsync(string database, CancellationToken ct) =>
-        Task.FromResult(new ProfilingStatus(2, 100));
+        Task.FromResult(new ProfilingStatus(ProfilingLevels.GetValueOrDefault(database, 2), 100));
+
+    /// <summary>Level per database; 2 when not set.</summary>
+    public Dictionary<string, int> ProfilingLevels { get; } = [];
+    /// <summary>The server's clock, which stamps markers.</summary>
+    public DateTimeOffset Now { get; set; } = new(2026, 12, 21, 5, 0, 0, TimeSpan.Zero);
+
+    /// <summary>What dropDatabase does to the profiler: the entries go and the level returns to 0.</summary>
+    public void LoseProfile(string database, int levelAfter = 0)
+    {
+        Profile.Remove(database);
+        ProfilingLevels[database] = levelAfter;
+    }
+
+    public List<ViewDefinition> Views { get; } = [];
+    public Task<IReadOnlyList<ViewDefinition>> ListViewsAsync(string database, CancellationToken ct) => Task.FromResult<IReadOnlyList<ViewDefinition>>(Views);
+
+    public Task WriteProfileMarkerAsync(string database, string marker, CancellationToken ct)
+    {
+        ThrowIfFailing();
+        if (ProfilingLevels.GetValueOrDefault(database, 2) == 2)
+            AddProfile(database, $$"""{"op":"query","ns":"{{database}}.localatlas_marker","command":{"find":"localatlas_marker","comment":"{{marker}}"},"appName":"LocalAtlas","ts":{"$date":"{{Now:yyyy-MM-ddTHH:mm:ss.fffZ}}"} }""");
+        return Task.CompletedTask;
+    }
+
+    public Task<DateTimeOffset?> FindProfileMarkerAsync(string database, string marker, CancellationToken ct)
+    {
+        ThrowIfFailing();
+        var entry = Profile.GetValueOrDefault(database, [])
+            .FirstOrDefault(d => d["command"].AsBsonDocument.GetValue("comment", "") == marker);
+        return Task.FromResult<DateTimeOffset?>(entry is null ? null : new DateTimeOffset(entry["ts"].ToUniversalTime()));
+    }
 
     public Task<long?> GetProfileCollectionSizeAsync(string database, CancellationToken ct) => Task.FromResult<long?>(null);
     public Task PingAsync(CancellationToken ct) => Task.CompletedTask;
     public Task<string> GetMongodVersionAsync(CancellationToken ct) => Task.FromResult("9.0.9");
     public Task<bool> IsReplicaSetInitiatedAsync(CancellationToken ct) => Task.FromResult(true);
     public Task<IReadOnlyList<string>> ListUsersAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<string>>([]);
-    public Task SetProfilingAsync(string database, int level, int? slowMs, CancellationToken ct) => Task.CompletedTask;
+    public Task SetProfilingAsync(string database, int level, int? slowMs, CancellationToken ct)
+    {
+        ProfilingLevels[database] = level;
+        return Task.CompletedTask;
+    }
     public Task ResizeProfileCollectionAsync(string database, long bytes, CancellationToken ct) => Task.CompletedTask;
     public BsonDocument ServerStatus { get; set; } = new();
     public Dictionary<string, BsonDocument> DbStats { get; } = [];

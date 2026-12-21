@@ -1,5 +1,6 @@
 using LocalAtlas.Core.Indexes;
 using LocalAtlas.Core.Models;
+using LocalAtlas.Core.QueryCheck;
 using MongoDB.Bson;
 
 namespace LocalAtlas.Core.Ports;
@@ -26,6 +27,9 @@ public interface IMongoAdmin
     /// <summary>Regular collections only: no views, no time-series buckets, no system.* collections.</summary>
     Task<IReadOnlyList<string>> ListCollectionsAsync(string database, CancellationToken ct);
 
+    /// <summary>The views in a database.</summary>
+    Task<IReadOnlyList<ViewDefinition>> ListViewsAsync(string database, CancellationToken ct);
+
     Task<ProfilingStatus> GetProfilingStatusAsync(string database, CancellationToken ct);
 
     /// <summary>Level is per database. slowMs, when given, is instance-wide.</summary>
@@ -46,6 +50,12 @@ public interface IMongoAdmin
     /// de-duplicate the boundary. Entries from this app (its appName) are filtered out on the server.
     /// </summary>
     Task<IReadOnlyList<BsonDocument>> ReadProfileAsync(string database, DateTimeOffset? from, int limit, CancellationToken ct);
+
+    /// <summary>Runs a query that does nothing, so that the profiler records an entry holding this text.</summary>
+    Task WriteProfileMarkerAsync(string database, string marker, CancellationToken ct);
+
+    /// <summary>When the marker was recorded, by the server's clock, or null when system.profile no longer holds it.</summary>
+    Task<DateTimeOffset?> FindProfileMarkerAsync(string database, string marker, CancellationToken ct);
 
     Task<BsonDocument> GetServerStatusAsync(CancellationToken ct);
     Task<BsonDocument> GetDbStatsAsync(string database, CancellationToken ct);
