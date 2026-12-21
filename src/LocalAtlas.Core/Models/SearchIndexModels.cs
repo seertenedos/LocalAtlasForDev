@@ -2,7 +2,11 @@ namespace LocalAtlas.Core.Models;
 
 public enum SearchIndexType { Search, VectorSearch }
 
-public enum SearchIndexStatus { Pending, Building, Ready, Stale, Failed, DoesNotExist }
+/// <summary>
+/// Status as reported by $listSearchIndexes. Unknown covers values a newer mongot may add.
+/// DoesNotExist is what Atlas reports for an index whose collection is gone.
+/// </summary>
+public enum SearchIndexStatus { Pending, Building, Ready, Stale, Failed, Deleting, DoesNotExist, Unknown }
 
 /// <summary>A search index as reported by mongod ($listSearchIndexes).</summary>
 public sealed record SearchIndexInfo(
