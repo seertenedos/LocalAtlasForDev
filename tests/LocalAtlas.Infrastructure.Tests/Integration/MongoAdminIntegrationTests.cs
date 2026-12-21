@@ -1,3 +1,4 @@
+using LocalAtlas.Core.Indexes;
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
 using LocalAtlas.Core.Setup;
@@ -83,6 +84,39 @@ public class MongoAdminIntegrationTests(AtlasLocalFixture fx)
         await Admin.SetCacheSizeAsync(256L * 1024 * 1024, Ct);
         var status = await Admin.GetServerStatusAsync(Ct);
         Assert.Equal(256L * 1024 * 1024, status["wiredTiger"]["cache"]["maximum bytes configured"].ToInt64());
+    }
+
+    [IntegrationFact]
+    public async Task Creates_hides_and_unhides_an_index()
+    {
+        const string db = "it_index_changes";
+        var orders = fx.OtherClient().GetDatabase(db).GetCollection<BsonDocument>("orders");
+        await orders.InsertOneAsync(new BsonDocument { ["customerId"] = 1, ["total"] = 5 });
+        IndexKey[] keys = [new("customerId", "1"), new("total", "-1")];
+        async Task<IndexInfo> Read() => (await Admin.GetIndexStatsAsync(db, "orders", Ct)).Select(IndexCatalogReader.Parse).Single(i => i.Name == "by_customer");
+        async Task<string> Plan()
+        {
+            var explain = await fx.OtherClient().GetDatabase(db).RunCommandAsync<BsonDocument>(new BsonDocument("explain",
+                new BsonDocument { ["find"] = "orders", ["filter"] = new BsonDocument("customerId", 1) }));
+            return explain["queryPlanner"]["winningPlan"].ToJson();
+        }
+
+        await Admin.CreateIndexAsync(db, "orders", "by_customer", keys, Ct);
+        await Admin.CreateIndexAsync(db, "orders", "by_customer", keys, Ct); // The same again is not an error.
+        Assert.Equal(keys, (await Read()).Keys);
+        Assert.Contains("IXSCAN", await Plan());
+
+        await Admin.SetIndexHiddenAsync(db, "orders", "by_customer", true, Ct);
+        Assert.True((await Read()).Hidden);
+        Assert.Contains("COLLSCAN", await Plan());
+        await Assert.ThrowsAsync<MongoAdminException>(() => Admin.CreateIndexAsync(db, "orders", "by_customer", keys, Ct));
+
+        await Admin.SetIndexHiddenAsync(db, "orders", "by_customer", false, Ct);
+        Assert.False((await Read()).Hidden);
+        Assert.Contains("IXSCAN", await Plan());
+
+        await Assert.ThrowsAsync<MongoAdminException>(() => Admin.SetIndexHiddenAsync(db, "orders", "nope", true, Ct));
+        await Admin.DropDatabaseAsync(db, Ct);
     }
 
     [IntegrationFact]

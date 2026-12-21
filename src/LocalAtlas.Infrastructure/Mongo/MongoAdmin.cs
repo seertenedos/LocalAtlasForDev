@@ -1,3 +1,4 @@
+using LocalAtlas.Core.Indexes;
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
 using MongoDB.Bson;
@@ -130,6 +131,23 @@ public sealed class MongoAdmin(IMongoClient client, MongoOptions options) : IMon
             using var cursor = await Collection(database, collection).AggregateAsync(pipeline, cancellationToken: ct);
             return await cursor.ToListAsync(ct);
         });
+
+    public Task CreateIndexAsync(string database, string collection, string name, IReadOnlyList<IndexKey> keys, CancellationToken ct)
+    {
+        var key = new BsonDocument(keys.Select(k => new BsonElement(k.Field, k.IsOrdered ? (k.Kind == "-1" ? -1 : 1) : k.Kind)));
+        return RunAsync(client.GetDatabase(database), new BsonDocument
+        {
+            ["createIndexes"] = collection,
+            ["indexes"] = new BsonArray { new BsonDocument { ["key"] = key, ["name"] = name } },
+        }, ct);
+    }
+
+    public Task SetIndexHiddenAsync(string database, string collection, string name, bool hidden, CancellationToken ct) =>
+        RunAsync(client.GetDatabase(database), new BsonDocument
+        {
+            ["collMod"] = collection,
+            ["index"] = new BsonDocument { ["name"] = name, ["hidden"] = hidden },
+        }, ct);
 
     public Task<IReadOnlyList<BsonDocument>> GetQueryStatsAsync(CancellationToken ct) =>
         Guard<IReadOnlyList<BsonDocument>>(async () =>

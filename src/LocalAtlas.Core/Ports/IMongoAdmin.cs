@@ -1,3 +1,4 @@
+using LocalAtlas.Core.Indexes;
 using LocalAtlas.Core.Models;
 using MongoDB.Bson;
 
@@ -50,6 +51,18 @@ public interface IMongoAdmin
     Task<BsonDocument> GetDbStatsAsync(string database, CancellationToken ct);
     Task<IReadOnlyList<BsonDocument>> ListIndexesAsync(string database, string collection, CancellationToken ct);
     Task<IReadOnlyList<BsonDocument>> GetIndexStatsAsync(string database, string collection, CancellationToken ct);
+
+    /// <summary>
+    /// Builds an index and returns when it is ready, which can take a while on a large collection. An index that already
+    /// exists with the same fields and name is not an error. MongoDB creates the collection when it does not exist.
+    /// </summary>
+    Task CreateIndexAsync(string database, string collection, string name, IReadOnlyList<IndexKey> keys, CancellationToken ct);
+
+    /// <summary>
+    /// Hides an index from the query planner, or shows it again. A hidden index is still kept up to date and still
+    /// enforces uniqueness and expiry. Either change resets its usage count.
+    /// </summary>
+    Task SetIndexHiddenAsync(string database, string collection, string name, bool hidden, CancellationToken ct);
 
     /// <summary>$queryStats output. Throws with <see cref="MongoAdminFailure.Unsupported"/> where the server lacks it.</summary>
     Task<IReadOnlyList<BsonDocument>> GetQueryStatsAsync(CancellationToken ct);
