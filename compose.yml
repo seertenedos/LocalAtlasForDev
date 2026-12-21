@@ -38,10 +38,14 @@ services:
         condition: service_healthy
         restart: true
     environment:
+      LocalAtlas__Metrics__DataPath: /data/db
       LocalAtlas__Mongo__Host: localhost
       LocalAtlas__Mongo__User: ${LOCALATLAS_ADMIN_USER:-admin}
       LocalAtlas__Mongo__Password: ${LOCALATLAS_ADMIN_PASSWORD:-devpassword}
     restart: unless-stopped
+    volumes:
+      # Read-only, only so the app can read free disk space of the data volume.
+      - db:/data/db:ro
 
 volumes:
   db:

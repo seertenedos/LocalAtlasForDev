@@ -1,0 +1,86 @@
+using LocalAtlas.Core.Models;
+using LocalAtlas.Core.Ports;
+
+namespace LocalAtlas.Core.Metrics;
+
+public sealed record MetricsSnapshot(DateTimeOffset At, MongotReadiness Readiness, DiskAssessmentResult? Disk);
+
+/// <summary>One polling pass: reads mongot and disk, turns counters into rates, appends to history.</summary>
+public sealed class MetricsCollector
+{
+    /// <summary>Upper bound on mongot series kept, so a chatty exporter cannot grow memory without limit.</summary>
+    public const int MaxMongotSeries = 300;
+
+    private readonly IMongotClient _mongot;
+    private readonly IDiskSpaceProbe _disk;
+    private readonly IMetricHistory _history;
+    private readonly TimeProvider _clock;
+    private readonly CounterRateTracker _rates = new();
+    private volatile MetricsSnapshot? _latest;
+
+    public MetricsCollector(IMongotClient mongot, IDiskSpaceProbe disk, IMetricHistory history, TimeProvider clock)
+    {
+        _mongot = mongot;
+        _disk = disk;
+        _history = history;
+        _clock = clock;
+    }
+
+    public MetricsSnapshot? Latest => _latest;
+
+    public async Task CollectOnceAsync(CancellationToken ct)
+    {
+        var now = _clock.GetUtcNow();
+        var readiness = await _mongot.GetReadinessAsync(ct);
+        _history.Record(MetricNames.MongotReady, readiness == MongotReadiness.Ready ? 1 : 0);
+
+        DiskAssessmentResult? assessment = null;
+        if (await _disk.ReadAsync(ct) is { } usage)
+        {
+            _history.Record(MetricNames.DiskFreeBytes, usage.FreeBytes);
+            _history.Record(MetricNames.DiskUsedPercent, usage.UsedPercent);
+            assessment = DiskAssessment.Evaluate(usage);
+        }
+
+        if (readiness != MongotReadiness.Unreachable)
+        {
+            await RecordMongotMetricsAsync(now, ct);
+        }
+        _latest = new MetricsSnapshot(now, readiness, assessment);
+    }
+
+    private async Task RecordMongotMetricsAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        IReadOnlyList<MetricSample> samples;
+        try
+        {
+            samples = await _mongot.GetMetricsAsync(ct);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return; // Metrics are best effort; readiness and disk are already recorded.
+        }
+
+        var recorded = 0;
+        foreach (var sample in samples)
+        {
+            if (!double.IsFinite(sample.Value) || recorded >= MaxMongotSeries)
+            {
+                continue;
+            }
+            var key = MetricNames.MongotPrefix + SeriesNaming.KeyFor(sample);
+            if (SeriesNaming.IsCounter(sample.Name))
+            {
+                if (_rates.Observe(key, now, sample.Value) is { } rate)
+                {
+                    _history.Record(key + "/s", rate);
+                }
+            }
+            else
+            {
+                _history.Record(key, sample.Value);
+            }
+            recorded++;
+        }
+    }
+}
