@@ -48,7 +48,8 @@ public class SlowQueryMonitorTests
     {
         _admin.AddProfile("shop", Entry("2026-12-21T05:00:00.000Z"));
         _admin.AddProfile("crm", Entry("2026-12-21T05:00:00.000Z", """{"b":1}""", ns: "crm.people"));
-        foreach (var system in new[] { "admin", "local", "config" }) _admin.Collections[system] = [];
+        // mongot keeps its own database, __mdb_internal_search. Names that start with "__" are not the user's.
+        foreach (var system in new[] { "admin", "local", "config", "__mdb_internal_search" }) _admin.Collections[system] = [];
 
         await Monitor().PollAsync(CancellationToken.None);
 

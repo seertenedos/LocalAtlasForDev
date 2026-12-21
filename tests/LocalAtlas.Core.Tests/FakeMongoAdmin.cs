@@ -65,6 +65,7 @@ public sealed class FakeMongoAdmin : IMongoAdmin
     public Task<ProfilingStatus> GetProfilingStatusAsync(string database, CancellationToken ct) =>
         Task.FromResult(new ProfilingStatus(2, 100));
 
+    public Task<long?> GetProfileCollectionSizeAsync(string database, CancellationToken ct) => Task.FromResult<long?>(null);
     public Task PingAsync(CancellationToken ct) => Task.CompletedTask;
     public Task<string> GetMongodVersionAsync(CancellationToken ct) => Task.FromResult("9.0.9");
     public Task<bool> IsReplicaSetInitiatedAsync(CancellationToken ct) => Task.FromResult(true);

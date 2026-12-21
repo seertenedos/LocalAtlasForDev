@@ -10,7 +10,6 @@ namespace LocalAtlas.Core.Queries;
 /// </summary>
 public static class ProfileEntryParser
 {
-    private static readonly string[] SystemDatabases = ["admin", "local", "config"];
     private static readonly string[] SearchStages = ["$search", "$searchMeta", "$vectorSearch"];
 
     public static ProfiledOperation? Parse(string json)
@@ -26,7 +25,7 @@ public static class ProfileEntryParser
         if (ns is null || op is null || separator <= 0) return null;
         var database = ns[..separator];
         var collection = ns[(separator + 1)..];
-        if (SystemDatabases.Contains(database) || collection.StartsWith("system.", StringComparison.Ordinal)) return null;
+        if (UserDatabases.IsSystem(database) || collection.StartsWith("system.", StringComparison.Ordinal)) return null;
 
         var isGetMore = op == "getmore";
         // A getMore entry describes only the cursor. The query is in originatingCommand.

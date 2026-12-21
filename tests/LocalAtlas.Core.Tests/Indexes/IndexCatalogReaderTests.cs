@@ -71,6 +71,7 @@ public class IndexCatalogReaderTests
         admin.AddIndexStats("admin", "things", Status);
         admin.AddIndexStats("local", "things", Status);
         admin.AddIndexStats("config", "things", Status);
+        admin.AddIndexStats("__mdb_internal_search", "things", Status);
 
         var collections = await IndexCatalogReader.ReadAsync(admin, CancellationToken.None);
 
