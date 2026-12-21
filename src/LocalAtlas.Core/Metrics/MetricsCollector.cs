@@ -1,5 +1,6 @@
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
+using LocalAtlas.Core.Resources;
 
 namespace LocalAtlas.Core.Metrics;
 
@@ -20,7 +21,7 @@ public sealed class MetricsCollector
     private volatile MetricsSnapshot? _latest;
 
     /// <summary>
-    /// Metric names the Overview charts; recorded before anything else so the cap never drops them.
+    /// Metric names the Overview charts under "More search engine charts"; recorded before anything else so the cap never drops them.
     /// Names as a live mongot 1.80 exposes them (verified against the compose stack in CI): all carry a
     /// <c>mongot_</c> prefix, and mongot has no thread-count gauge.
     /// </summary>
@@ -85,6 +86,16 @@ public sealed class MetricsCollector
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
             return; // Metrics are best effort; readiness and disk are already recorded.
+        }
+
+        if (MongotResourceReader.FromSamples(samples).Memory.HeapUsedBytes is { } heap)
+        {
+            batch[MetricNames.MongotHeapUsedBytes] = heap;
+        }
+        // Reported as a fraction of all the processors. Negative while the JVM has no reading yet.
+        if (samples.FirstOrDefault(s => s.Name == "mongot_process_cpu_usage") is { Value: >= 0 and <= 1 } cpu)
+        {
+            batch[MetricNames.MongotCpuPercent] = cpu.Value * 100;
         }
 
         // Priority names first; a series, once admitted, keeps being recorded, and new ones are

@@ -55,7 +55,7 @@ New GitHub packages are private until the owner makes them public; if the pull i
 
 | Page | What it is for |
 | --- | --- |
-| Overview | mongot readiness, free disk and the mongot JVM, CPU and GC charts, kept in memory for an hour |
+| Overview | database, search and disk status, what needs attention, and charts of the last 15 minutes to 6 hours (kept in memory) |
 | Setup | The setup steps and their status; retried until they pass |
 | Search indexes | List, create, edit and delete search and vector indexes with live status. Documents, size and lag per index |
 | Slow queries | Profiled queries grouped by shape, ranked by documents examined per document returned |

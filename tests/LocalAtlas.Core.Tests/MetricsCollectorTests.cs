@@ -53,6 +53,22 @@ public class MetricsCollectorTests
     }
 
     [Fact]
+    public async Task Adds_up_the_heap_pools_and_shows_cpu_as_a_percentage()
+    {
+        var (c, m, _, h, _) = Make();
+        m.Samples =
+        [
+            S("mongot_jvm_memory_used_bytes", 100, ("area", "heap"), ("id", "G1 Eden Space")),
+            S("mongot_jvm_memory_used_bytes", 20, ("area", "heap"), ("id", "G1 Old Gen")),
+            S("mongot_jvm_memory_used_bytes", 7, ("area", "nonheap"), ("id", "Metaspace")),
+            S("mongot_process_cpu_usage", 0.25),
+        ];
+        await c.CollectOnceAsync(default);
+        Assert.Equal(120, Last(h, MetricNames.MongotHeapUsedBytes));
+        Assert.Equal(25, Last(h, MetricNames.MongotCpuPercent));
+    }
+
+    [Fact]
     public async Task Records_disk_free_bytes_and_used_percent()
     {
         var (c, _, _, h, _) = Make();
