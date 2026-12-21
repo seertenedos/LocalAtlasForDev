@@ -1,0 +1,36 @@
+@using LocalAtlas.Core.Health
+@* Every current problem in one list, the worst first. Null means the first readings are not in yet. *@
+<section id="why-slow">
+    <h2>Why is it slow?</h2>
+    @if (Problems is null)
+    {
+        <p class="muted">Checking.</p>
+    }
+    else if (Problems.Count == 0)
+    {
+        <p class="notice">
+            Nothing stands out. This looks for collection scans in the last hour, a full disk, a cache that is too
+            small, operations waiting, search falling behind or short of memory, and failed setup checks.
+        </p>
+    }
+    else
+    {
+        <ul class="problems">
+            @foreach (var p in Problems)
+            {
+                <li class="problem @(p.Severity == ProblemSeverity.Critical ? "status-bad" : "status-warning")" data-severity="@p.Severity">
+                    <span class="status-icon" aria-hidden="true">@(p.Severity == ProblemSeverity.Critical ? "✕" : "!")</span>
+                    <div>
+                        <strong>@p.Title</strong>
+                        <p>@p.Detail</p>
+                    </div>
+                    <a href="@p.Href">@p.LinkText</a>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Problem>? Problems { get; set; }
+}

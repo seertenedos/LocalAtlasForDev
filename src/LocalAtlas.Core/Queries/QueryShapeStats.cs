@@ -17,6 +17,8 @@ public sealed record QueryShapeStats
     public double TotalMillis { get; init; }
     public double MaxMillis { get; init; }
     public bool CollectionScan { get; init; }
+    /// <summary>The newest run read the whole collection. False again once the query runs with an index.</summary>
+    public bool LatestRunScanned { get; init; }
     public bool InMemorySort { get; init; }
     public IReadOnlyList<string> PlanSummaries { get; init; } = [];
     public DateTimeOffset FirstSeen { get; init; }

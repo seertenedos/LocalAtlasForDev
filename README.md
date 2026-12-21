@@ -55,7 +55,7 @@ New GitHub packages are private until the owner makes them public; if the pull i
 
 | Page | What it is for |
 | --- | --- |
-| Overview | database, search and disk status, what needs attention, and charts of the last 15 minutes to 6 hours (kept in memory) |
+| Overview | database, search and disk status, a "Why is it slow?" list of current problems with links, and charts of the last 15 minutes to 6 hours (kept in memory) |
 | Setup | The setup steps and their status; retried until they pass |
 | Search indexes | List, create, edit and delete search and vector indexes with live status. Documents, size and lag per index |
 | Search tester | Run a text, autocomplete or vector search against an index and see results, scores and where the time went |

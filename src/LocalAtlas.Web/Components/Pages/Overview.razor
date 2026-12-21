@@ -15,6 +15,7 @@
 @inject SetupState Setup
 @inject SlowQueryMonitor Queries
 @inject IMetricHistory History
+@inject TimeProvider Time
 
 <PageTitle>Overview · LocalAtlas</PageTitle>
 
@@ -25,7 +26,10 @@
     var snap = Collector.Latest;
     var health = Health.Latest;
     var usage = Resources.Latest;
-    var attention = Attention.From(Setup.Steps, Queries.Snapshot());
+    var problems = Slowness.Find(new SlownessReadings(Time.GetUtcNow(), health, snap, usage?.Mongot?.Memory.HeapMaxBytes,
+        Setup.Steps, Queries.Snapshot(), Queries.Status.LastError, History));
+    // An empty list means nothing until both have been read.
+    var checking = problems.Count == 0 && (health is null || snap is null);
 }
 
 <section class="status-cards" aria-label="Status">
@@ -66,11 +70,23 @@
         }
     }
 
-    <StatusCard Name="Needs attention" State="@(attention.Count == 0 ? StatusCard.Level.Good : StatusCard.Level.Warning)"
-                Headline="@(attention.Count == 0 ? "Nothing" : attention[0].Text)"
-                Detail="@(attention.Count == 0 ? "No failed checks or collection scans" : attention.Count == 1 ? "Open to see which" : string.Join(", ", attention.Skip(1).Select(a => $"also {a.Text}")))"
-                Href="@(attention.Count == 0 ? "/index-advice" : attention[0].Href)" />
+    @if (checking)
+    {
+        <StatusCard Name="Why is it slow?" State="StatusCard.Level.Waiting" Headline="Checking" Href="/#why-slow" />
+    }
+    else if (problems.Count == 0)
+    {
+        <StatusCard Name="Why is it slow?" State="StatusCard.Level.Good" Headline="Nothing stands out" Href="/#why-slow" />
+    }
+    else
+    {
+        <StatusCard Name="Why is it slow?" Href="/#why-slow" Detail="@problems[0].Title"
+                    State="@(problems[0].Severity == ProblemSeverity.Critical ? StatusCard.Level.Bad : StatusCard.Level.Warning)"
+                    Headline="@(problems.Count == 1 ? "1 problem" : $"{problems.Count} problems")" />
+    }
 </section>
+
+<WhySlow Problems="@(checking ? null : problems)" />
 
 <div class="chart-range" role="group" aria-label="Time range of the charts">
     <span>Show the last</span>

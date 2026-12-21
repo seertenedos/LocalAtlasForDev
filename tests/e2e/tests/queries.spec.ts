@@ -31,6 +31,12 @@ test('a collection scan shows on Slow queries and gets an index suggestion', asy
   await page.goto('/index-advice');
   const card = page.locator('section.card').filter({ hasText: `on ${db}.orders` });
   await expect(card).toContainText('customerId: 1, total: -1');
+
+  await page.goto('/');
+  const scan = page.locator('#why-slow li', { hasText: 'without an index' });
+  await expect(scan).toBeVisible({ timeout: 30_000 });
+  await scan.getByRole('link', { name: 'Index advice' }).click();
+  await expect(page).toHaveURL(/index-advice$/);
 });
 
 test('an index can be created, hidden and unhidden from Index advice', async ({ page }) => {

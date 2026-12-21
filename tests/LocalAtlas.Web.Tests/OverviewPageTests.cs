@@ -77,7 +77,8 @@ public class OverviewPageTests : BunitContext
     public void Says_it_is_checking_before_the_first_reading()
     {
         var page = Render<Overview>();
-        Assert.All(["Database", "Search", "Disk"], name => Assert.Contains("Checking", Card(page, name)));
+        Assert.All(["Database", "Search", "Disk", "Why is it slow?"], name => Assert.Contains("Checking", Card(page, name)));
+        Assert.Contains("Checking", page.Find("#why-slow").TextContent);
     }
 
     [Fact]
@@ -90,7 +91,8 @@ public class OverviewPageTests : BunitContext
         Assert.Contains("51 connections, up 2 h 5 min", Card(page, "Database"));
         Assert.Contains("Ready", Card(page, "Search"));
         Assert.Contains("40% used", Card(page, "Disk"));
-        Assert.Contains("Nothing", Card(page, "Needs attention"));
+        Assert.Contains("Nothing", Card(page, "Why is it slow?"));
+        Assert.Contains("Nothing stands out", page.Find("#why-slow").TextContent);
         Assert.All(page.FindAll("[data-card]"), c => Assert.Equal("Good", c.GetAttribute("data-state")));
         Assert.Equal("/search-indexes", page.Find("[data-card='Search']").GetAttribute("href"));
     }
@@ -109,9 +111,25 @@ public class OverviewPageTests : BunitContext
         Assert.Contains("no route to mongod", Card(page, "Database"));
         Assert.Contains("Not answering", Card(page, "Search"));
         Assert.Contains("stops building search indexes", Card(page, "Disk"));
-        Assert.Contains("1 setup check fails", Card(page, "Needs attention"));
-        Assert.Equal("/setup", page.Find("[data-card='Needs attention']").GetAttribute("href"));
+        Assert.Contains("3 problems", Card(page, "Why is it slow?"));
+        Assert.Equal("/#why-slow", page.Find("[data-card='Why is it slow?']").GetAttribute("href"));
+        Assert.Equal("Bad", page.Find("[data-card='Why is it slow?']").GetAttribute("data-state"));
         Assert.Equal("Bad", page.Find("[data-card='Disk']").GetAttribute("data-state"));
+    }
+
+    [Fact]
+    public async Task Why_is_it_slow_lists_each_problem_with_a_link_to_its_page()
+    {
+        _disk.Usage = new DiskUsage(100, 12);
+        _setup.Report([new(SetupSteps.CacheSize, StepState.Failed, "refused")]);
+        await Poll();
+        var page = Render<Overview>();
+
+        var problems = page.FindAll("#why-slow li");
+        Assert.Equal(["Critical", "Warning"], problems.Select(p => p.GetAttribute("data-severity")));
+        Assert.Contains("The disk is too full for search", problems[0].TextContent);
+        Assert.Contains("1 setup check fails", problems[1].TextContent);
+        Assert.Equal(["/#resources", "/setup"], problems.Select(p => p.QuerySelector("a")!.GetAttribute("href")));
     }
 
     [Fact]

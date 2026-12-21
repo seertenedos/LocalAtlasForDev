@@ -24,7 +24,7 @@ public class DatabaseHealthMonitorTests
     /// <summary>The shape a live 9.0.9 server returns, cut down to the fields read.</summary>
     private static BsonDocument Status(long finds, long examined, long returned) => BsonDocument.Parse($$"""
         { uptime: 1035.0, connections: { current: 51, available: 7949 }, globalLock: { currentQueue: { total: 2, readers: 2, writers: 0 } },
-          wiredTiger: { cache: { "bytes currently in the cache": 100, "maximum bytes configured": 1000 } },
+          wiredTiger: { cache: { "bytes currently in the cache": 100, "bytes read into cache": {{examined}}, "application thread time evicting (usecs)": {{examined}}, "maximum bytes configured": 1000 } },
           metrics: { queryExecutor: { scannedObjects: {{examined}} }, document: { returned: {{returned}} },
             commands: { find: { failed: 0, total: {{finds}} }, insert: { total: 5 }, hello: { total: 9999 }, getMore: { total: 777 } } } }
         """);
@@ -62,6 +62,8 @@ public class DatabaseHealthMonitorTests
         Assert.Equal([5], Values(MetricNames.MongodCommandsPerSecond));
         Assert.Equal([500], Values(MetricNames.MongodDocsExaminedPerSecond));
         Assert.Equal([1], Values(MetricNames.MongodDocsReturnedPerSecond));
+        Assert.Equal([500], Values(MetricNames.MongodCacheReadBytesPerSecond));
+        Assert.Equal([500], Values(MetricNames.MongodCacheStallMicrosPerSecond));
         Assert.Equal(5, _monitor.Latest!.CommandsPerSecond);
     }
 
