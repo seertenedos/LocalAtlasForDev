@@ -169,10 +169,11 @@ public class SearchIndexesPageTests : BunitContext
         Assert.Contains("index not found", cut.Find("#si-message").TextContent);
         Assert.Contains("si-alert-bad", cut.Find("#si-message").ClassName);
 
+        // The page reloads in the background after a delete, so each click may take effect a moment later.
         _catalog.FailWrites = null;
         cut.Find("tr [data-action='delete']").Click();
-        cut.Find("tr [data-action='confirm-delete']").Click();
-        Assert.Contains("si-alert-ok", cut.Find("#si-message").ClassName);
+        cut.WaitForElement("tr [data-action='confirm-delete']").Click();
+        cut.WaitForAssertion(() => Assert.Contains("si-alert-ok", cut.Find("#si-message").ClassName));
     }
 
     [Fact]
