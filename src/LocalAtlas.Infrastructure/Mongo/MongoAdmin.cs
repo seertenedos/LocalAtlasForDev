@@ -111,6 +111,19 @@ public sealed class MongoAdmin(IMongoClient client, MongoOptions options) : IMon
                 .Find(filter).Sort(new BsonDocument("$natural", 1)).Limit(limit).ToListAsync(ct);
         });
 
+    public Task WriteProfileMarkerAsync(string database, string marker, CancellationToken ct) =>
+        // The collection does not exist, so the query costs nothing, and it is profiled all the same.
+        RunAsync(client.GetDatabase(database), new BsonDocument { ["find"] = "localatlas_marker", ["limit"] = 1, ["comment"] = marker }, ct);
+
+    public Task<DateTimeOffset?> FindProfileMarkerAsync(string database, string marker, CancellationToken ct) =>
+        Guard<DateTimeOffset?>(async () =>
+        {
+            // Newest first, because the marker is usually recent.
+            var entry = await client.GetDatabase(database).GetCollection<BsonDocument>("system.profile")
+                .Find(new BsonDocument("command.comment", marker)).Sort(new BsonDocument("$natural", -1)).Limit(1).FirstOrDefaultAsync(ct);
+            return entry is null ? null : new DateTimeOffset(entry["ts"].ToUniversalTime());
+        });
+
     public Task<BsonDocument> GetServerStatusAsync(CancellationToken ct) => RunAsync(Admin, new("serverStatus", 1), ct);
 
     public Task<BsonDocument> GetDbStatsAsync(string database, CancellationToken ct) =>

@@ -49,6 +49,15 @@ public static class ProfileEntryParser
             filter = command["q"] as JsonObject;
             returned = Number(doc["ndeleted"]);
         }
+        else if (op == "bulkWrite")
+        {
+            // The client-level bulkWrite of MongoDB 8. Each of its operations has its own entry; inserts are not queries.
+            if (!command.ContainsKey("update") && !command.ContainsKey("delete")) return null;
+            kind = command.ContainsKey("update") ? QueryKind.Update : QueryKind.Delete;
+            filter = command["filter"] as JsonObject;
+            sort = command["sort"] as JsonObject;
+            returned = Number(doc[kind == QueryKind.Update ? "nMatched" : "ndeleted"]);
+        }
         else if (command.ContainsKey("find"))
         {
             kind = QueryKind.Find;

@@ -100,11 +100,11 @@ public static class BackupEndpoints
         _ => Results.Json(outcome, statusCode: StatusCodes.Status500InternalServerError),
     };
 
-    private static async ValueTask<object?> RequireHeader(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    internal static async ValueTask<object?> RequireHeader(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         if (!context.HttpContext.Request.Headers.ContainsKey(RequestHeader))
         {
-            return Results.BadRequest(new { error = $"Send the header \"{RequestHeader}: 1\" with requests that change backups." });
+            return Results.BadRequest(new { error = $"Send the header \"{RequestHeader}: 1\" with requests that change something." });
         }
         return await next(context);
     }

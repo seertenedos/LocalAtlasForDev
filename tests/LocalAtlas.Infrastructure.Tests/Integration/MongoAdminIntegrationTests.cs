@@ -58,6 +58,20 @@ public class MongoAdminIntegrationTests(AtlasLocalFixture fx)
     }
 
     [IntegrationFact]
+    public async Task A_profile_marker_is_found_until_the_database_is_dropped()
+    {
+        const string db = "it_marker"; // does not exist yet: a check can start before the tests create it
+        await Admin.SetProfilingAsync(db, 2, null, Ct);
+        await Admin.WriteProfileMarkerAsync(db, "marker-1", Ct);
+        Assert.NotNull(await Admin.FindProfileMarkerAsync(db, "marker-1", Ct));
+        Assert.Null(await Admin.FindProfileMarkerAsync(db, "marker-2", Ct));
+
+        await Admin.DropDatabaseAsync(db, Ct);
+        Assert.Null(await Admin.FindProfileMarkerAsync(db, "marker-1", Ct));
+        Assert.Equal(0, (await Admin.GetProfilingStatusAsync(db, Ct)).Level);
+    }
+
+    [IntegrationFact]
     public async Task Lists_regular_collections_only_and_their_indexes()
     {
         const string db = "it_collections";

@@ -46,6 +46,12 @@ public interface IMongoAdmin
     /// </summary>
     Task<IReadOnlyList<BsonDocument>> ReadProfileAsync(string database, DateTimeOffset? from, int limit, CancellationToken ct);
 
+    /// <summary>Runs a query that does nothing, so that the profiler records an entry holding this text.</summary>
+    Task WriteProfileMarkerAsync(string database, string marker, CancellationToken ct);
+
+    /// <summary>When the marker was recorded, by the server's clock, or null when system.profile no longer holds it.</summary>
+    Task<DateTimeOffset?> FindProfileMarkerAsync(string database, string marker, CancellationToken ct);
+
     Task<BsonDocument> GetServerStatusAsync(CancellationToken ct);
     Task<BsonDocument> GetDbStatsAsync(string database, CancellationToken ct);
     Task<IReadOnlyList<BsonDocument>> ListIndexesAsync(string database, string collection, CancellationToken ct);
