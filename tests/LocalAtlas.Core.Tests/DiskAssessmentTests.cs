@@ -54,4 +54,15 @@ public class DiskAssessmentTests
         Assert.Equal(DiskStatus.Warning, a.Status);
         Assert.Contains("84.9%", a.Message);
     }
+
+    [Theory]
+    [InlineData(87, "resume only below 80%")]
+    [InlineData(92, "stopped replicating")]
+    [InlineData(96, "exits")]
+    public void Critical_message_escalates_with_usage(double usedPercent, string expected)
+    {
+        var a = DiskAssessment.Evaluate(new DiskUsage(10000, (long)(10000 * (1 - usedPercent / 100))));
+        Assert.Equal(DiskStatus.Critical, a.Status);
+        Assert.Contains(expected, a.Message.Replace("builds resume only below 80%", "resume only below 80%"));
+    }
 }
