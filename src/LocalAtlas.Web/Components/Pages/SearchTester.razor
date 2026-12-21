@@ -1,0 +1,333 @@
+@page "/search-tester"
+@rendermode InteractiveServer
+@implements IDisposable
+@using System.Globalization
+@using LocalAtlas.Core.Models
+@using LocalAtlas.Core.Search
+@inject SearchQueryTester Tester
+
+<PageTitle>Search tester · LocalAtlas</PageTitle>
+
+<h1>Search tester</h1>
+<p class="lead">Run a search against an index and see what matches, how it scores and where the time goes. Searches only read data.</p>
+
+@if (_loadProblem is not null)
+{
+    <div class="si-alert si-alert-bad" id="st-load-error" role="alert">@_loadProblem</div>
+}
+
+@if (_indexes is null)
+{
+    @if (_loadProblem is null)
+    {
+        <p id="st-loading">Loading search indexes…</p>
+    }
+}
+else if (_indexes.Count == 0)
+{
+    <p id="st-empty">There are no search indexes to test. Create one on <a href="/search-indexes">Search indexes</a>.</p>
+}
+else
+{
+    <form class="si-editor" id="st-form" @onsubmit="RunAsync">
+        <div class="st-grid">
+            <label class="st-wide">Index
+                <select id="st-index" value="@_key" @onchange="IndexChanged">
+                    @foreach (var i in _indexes)
+                    {
+                        <option value="@Key(i)">@i.Database.@i.Collection / @i.Name (@DisplayFormat.TypeLabel(i.Type).ToLowerInvariant())</option>
+                    }
+                </select>
+            </label>
+            @if (!_input.UseJson && !IsVector)
+            {
+                <label class="st-wide">Search for
+                    <input id="st-text" @bind="_input.Text" autocomplete="off" />
+                </label>
+                <label>Match
+                    <select id="st-match" @bind="_input.Match">
+                        <option value="@SearchMatch.Words">Any of the words</option>
+                        <option value="@SearchMatch.Phrase">Exact phrase</option>
+                        <option value="@SearchMatch.Autocomplete">Autocomplete</option>
+                    </select>
+                </label>
+                <label>Fields
+                    <input id="st-fields" @bind="_input.Fields" placeholder="All text fields" autocomplete="off" />
+                </label>
+            }
+            else if (!_input.UseJson)
+            {
+                <label>Vector field
+                    <input id="st-vector-path" @bind="_input.VectorPath" autocomplete="off" />
+                </label>
+                <label>Similar to document (_id)
+                    <input id="st-similar" @bind="_input.SimilarToId" placeholder="Any document" autocomplete="off" />
+                </label>
+            }
+            <label>Results
+                <input id="st-limit" type="number" min="1" max="@SearchQueryInput.MaxLimit" @bind="_input.Limit" />
+            </label>
+        </div>
+        @if (!_input.UseJson && !IsVector)
+        {
+            <label class="bk-check"><input type="checkbox" id="st-fuzzy" @bind="_input.Fuzzy" disabled="@(_input.Match == SearchMatch.Phrase)" /> Allow one typo per word</label>
+            @if (FieldHint() is { } hint)
+            {
+                <p class="si-hint" id="st-field-hint">@hint</p>
+            }
+        }
+        @if (_input.UseJson)
+        {
+            <label class="st-json">@SearchStageBuilder.StageName(_selected!.Type) stage (JSON)
+                <textarea id="st-json" spellcheck="false" rows="14" @bind="_input.Json"></textarea>
+            </label>
+        }
+        <div class="si-actions">
+            <button type="submit" class="si-btn si-primary" id="st-run" disabled="@_busy">@(_busy ? "Searching…" : "Search")</button>
+            <button type="button" class="si-btn" id="st-toggle-json" @onclick="ToggleJsonAsync" disabled="@_busy">
+                @(_input.UseJson ? "Back to the form" : "Edit as JSON")
+            </button>
+        </div>
+    </form>
+}
+
+@if (_errors.Count > 0)
+{
+    <ul class="si-alert si-alert-bad" id="st-errors" role="alert">
+        @foreach (var e in _errors)
+        {
+            <li>@e</li>
+        }
+    </ul>
+}
+
+@if (_result is { Succeeded: true } r)
+{
+    <section id="st-result" aria-live="polite">
+        <h2 id="st-summary">@Summary(r)</h2>
+        @foreach (var note in r.Notes)
+        {
+            <p class="notice">@note</p>
+        }
+
+        @if (r.Hits.Count > 0)
+        {
+            <div class="table-scroll">
+                <table class="data" id="st-hits">
+                    <thead><tr><th class="num">#</th><th class="num">Score</th><th>Document</th></tr></thead>
+                    <tbody>
+                        @foreach (var hit in r.Hits)
+                        {
+                            <tr @key="hit.Rank">
+                                <td class="num">@hit.Rank</td>
+                                <td class="num">@Score(hit.Score)</td>
+                                <td>
+                                    <code>@hit.Id</code>
+                                    @foreach (var line in hit.Highlights)
+                                    {
+                                        <div class="st-highlight"><span class="muted">@line.Path:</span>
+                                            <span>@foreach (var part in line.Parts) { if (part.IsHit) { <mark>@part.Text</mark> } else { @part.Text } }</span></div>
+                                    }
+                                    <details><summary>Document</summary><pre>@hit.DocumentJson</pre></details>
+                                    @if (hit.ScoreLines.Count > 0)
+                                    {
+                                        <details class="st-score"><summary>Why this score</summary>
+                                            @foreach (var line in hit.ScoreLines)
+                                            {
+                                                <div style="padding-left: @(line.Depth)rem"><strong>@Score(line.Value)</strong> @line.Description</div>
+                                            }
+                                        </details>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (r.MetaJson is not null)
+        {
+            <h3>Facets</h3>
+            <pre id="st-meta">@r.MetaJson</pre>
+        }
+
+        @if (r.Timing is { } t)
+        {
+            <h3>Where the time went</h3>
+            <table class="data st-timing" id="st-timing">
+                <tbody>
+                    @foreach (var phase in t.Phases)
+                    {
+                        <tr><td>@phase.Name</td><td class="num">@Ms(phase.Milliseconds)</td></tr>
+                    }
+                    @if (t.TotalMilliseconds is { } total)
+                    {
+                        <tr><td>Whole search inside MongoDB</td><td class="num">@(total < 1 ? "under 1 ms" : Ms(total))</td></tr>
+                    }
+                </tbody>
+            </table>
+            <p class="si-hint">
+                @if (t.IndexedDocuments is { } docs)
+                {
+                    <text>The index holds @DisplayFormat.Count(docs) documents in @DisplayFormat.Count(t.Segments) segments. </text>
+                }
+                @if (t.VectorsCompared is { } compared)
+                {
+                    <text>@DisplayFormat.Count(compared) vectors were compared. </text>
+                }
+                These figures come from a second run with explain, so they differ a little from the time above. The first search after a restart is slower.
+            </p>
+        }
+
+        <details><summary>Stage that ran</summary><pre id="st-stage">{ "@r.StageName": @r.StageJson }</pre></details>
+    </section>
+}
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private readonly SearchQueryInput _input = new();
+    private IReadOnlyList<SearchIndexInfo>? _indexes;
+    private SearchIndexInfo? _selected;
+    private string _key = "";
+    private string? _loadProblem;
+    private IReadOnlyList<string> _errors = [];
+    private SearchQueryResult? _result;
+    private bool _busy;
+
+    /// <summary>Preselects an index: database.collection/name.</summary>
+    [SupplyParameterFromQuery(Name = "index")]
+    public string? RequestedIndex { get; set; }
+
+    private bool IsVector => _selected?.Type == SearchIndexType.VectorSearch;
+
+    private static string Key(SearchIndexInfo i) => $"{i.Database}.{i.Collection}/{i.Name}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+        try
+        {
+            var listing = await Tester.ListIndexesAsync(_cts.Token);
+            _loadProblem = listing.Failures.Count > 0 ? string.Join(" ", listing.Failures) : null;
+            _indexes = listing.Indexes.OrderBy(Key, StringComparer.Ordinal).ToList();
+            Select(_indexes.FirstOrDefault(i => Key(i) == RequestedIndex) ?? _indexes.FirstOrDefault());
+            if (RequestedIndex is not null && _selected is not null && Key(_selected) != RequestedIndex)
+            {
+                _errors = [$"The index {RequestedIndex} was not found, so another one is selected."];
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return; // Circuit closed.
+        }
+        catch (Exception e)
+        {
+            _loadProblem = $"Could not list search indexes: {e.Message}";
+        }
+        StateHasChanged();
+    }
+
+    private void IndexChanged(ChangeEventArgs e) =>
+        Select(_indexes!.FirstOrDefault(i => Key(i) == e.Value?.ToString()));
+
+    /// <summary>Clears what belonged to the previous index: its results, its fields and any JSON naming it.</summary>
+    private void Select(SearchIndexInfo? index)
+    {
+        _selected = index;
+        _key = index is null ? "" : Key(index);
+        _result = null;
+        _errors = [];
+        _input.UseJson = false;
+        _input.Fields = "";
+        _input.SimilarToId = "";
+        _input.VectorPath = index is null ? "" : SearchIndexFields.Read(index).Vectors.FirstOrDefault() ?? "";
+    }
+
+    private async Task ToggleJsonAsync()
+    {
+        _errors = [];
+        if (_input.UseJson)
+        {
+            _input.UseJson = false;
+            return;
+        }
+        await WhileBusyAsync(async () =>
+        {
+            var errors = new List<string>();
+            var json = await Tester.ToJsonAsync(_selected!, _input, errors, _cts.Token);
+            // An empty form still opens the box, with an example to change.
+            _input.Json = json ?? Example();
+            _input.UseJson = true;
+        });
+    }
+
+    private string Example() => JsonText.Format(MongoDB.Bson.BsonDocument.Parse(IsVector
+        ? """{ "path": "embedding", "numCandidates": 200, "limit": 10, "queryVector": [0.1, 0.2] }"""
+        : """{ "text": { "query": "hello", "path": { "wildcard": "*" } } }"""));
+
+    private Task RunAsync() => WhileBusyAsync(async () =>
+    {
+        _result = null;
+        var result = await Tester.RunAsync(_selected!, _input, _cts.Token);
+        _result = result;
+        _errors = result.Errors;
+    });
+
+    private async Task WhileBusyAsync(Func<Task> work)
+    {
+        if (_busy || _selected is null)
+        {
+            return;
+        }
+        _busy = true;
+        _errors = [];
+        try
+        {
+            await work();
+        }
+        catch (OperationCanceledException)
+        {
+            // Circuit closed.
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private string? FieldHint()
+    {
+        var fields = SearchIndexFields.Read(_selected!);
+        var (names, what) = _input.Match == SearchMatch.Autocomplete ? (fields.Autocomplete, "Autocomplete fields") : (fields.Text, "Text fields");
+        if (names.Count == 0)
+        {
+            return _input.Match == SearchMatch.Autocomplete ? "This index has no autocomplete fields."
+                : fields.Dynamic ? null : "This index names no text fields.";
+        }
+        var more = fields.Dynamic && _input.Match != SearchMatch.Autocomplete ? ", and any others found in the documents" : "";
+        return $"{what} in this index: {string.Join(", ", names)}{more}.";
+    }
+
+    private static string Summary(SearchQueryResult r)
+    {
+        var shown = r.Hits.Count;
+        var matches = r.MatchCount is { } n
+            ? $"{(r.MatchCountIsLowerBound ? "At least " : "")}{DisplayFormat.Count(n)} {(n == 1 ? "match" : "matches")}"
+            : $"{shown} {(shown == 1 ? "result" : "results")}";
+        var part = r.MatchCount > shown ? $", first {shown} shown" : "";
+        return $"{matches}{part}, in {Ms(r.RoundTrip.TotalMilliseconds)}";
+    }
+
+    private static string Score(double? score) => score?.ToString("0.####", CultureInfo.InvariantCulture) ?? "–";
+
+    private static string Ms(double ms) => ms.ToString(ms < 10 ? "0.##" : "0", CultureInfo.InvariantCulture) + " ms";
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+    }
+}

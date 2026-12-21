@@ -154,3 +154,18 @@ a.si-btn { color: inherit; text-decoration: none; display: inline-block; }
 .resources-dbs { margin: .5rem 0 1rem; max-width: 60rem; }
 #sizing-hints { max-width: 60rem; padding-left: 1.2rem; }
 #sizing-hints li { margin: .3rem 0; }
+
+/* Search tester */
+.st-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .6rem; }
+.st-grid label, .st-json { display: flex; flex-direction: column; font-size: .85rem; gap: .2rem; }
+.st-grid input, .st-grid select { font: inherit; padding: .3rem; min-width: 0; }
+.st-wide { grid-column: 1 / -1; }
+.st-json { margin: .8rem 0; }
+.st-json textarea { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .85rem; padding: .5rem; width: 100%; box-sizing: border-box; }
+#st-form .si-actions { margin-top: .8rem; }
+#st-summary { font-size: 1.15rem; }
+#st-hits summary { cursor: pointer; color: #44575c; font-size: .85rem; }
+.st-highlight { margin: .25rem 0; overflow-wrap: anywhere; }
+.st-highlight mark { background: #ffe9a8; padding: 0 .1rem; border-radius: .15rem; }
+.st-score div { font-size: .85rem; }
+table.st-timing { max-width: 28rem; }

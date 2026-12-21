@@ -42,6 +42,8 @@ public static class ServiceCollectionExtensions
         // dbStats reports the filesystem mongod writes to, which is what mongot's disk limit watches.
         services.AddSingleton<IDiskSpaceProbe, MongoDiskUsageProbe>();
         services.AddSingleton<SearchIndexManager>();
+        services.AddSingleton<ISearchQueryRunner, MongoSearchQueryRunner>();
+        services.AddSingleton<SearchQueryTester>();
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IMetricHistory>(sp =>

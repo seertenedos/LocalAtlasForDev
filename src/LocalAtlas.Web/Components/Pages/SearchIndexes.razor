@@ -192,6 +192,7 @@ else if (_overview.Rows.Count > 0)
                         }
                         else
                         {
+                            <a class="si-btn" data-action="test" href="@TestLink(i)">Test</a>
                             <button class="si-btn" data-action="edit" @onclick="() => OpenEdit(i)" disabled="@(_editor is not null || i.Status == SearchIndexStatus.Deleting)">Edit</button>
                             <button class="si-btn" data-action="delete" @onclick="() => _confirmDelete = key" disabled="@(i.Status == SearchIndexStatus.Deleting)">Delete</button>
                         }
@@ -217,6 +218,9 @@ else if (_overview.Rows.Count > 0)
     private CancellationTokenSource? _wake;
 
     private static string Key(SearchIndexInfo i) => $"{i.Database}.{i.Collection}/{i.Name}";
+
+    private static string TestLink(SearchIndexInfo i) =>
+        $"/search-tester?index={Uri.EscapeDataString(Key(i))}";
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

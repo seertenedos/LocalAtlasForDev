@@ -5,6 +5,7 @@ const pages = [
   { link: 'Overview', path: '/', heading: 'Overview' },
   { link: 'Setup', path: '/setup', heading: 'Setup' },
   { link: 'Search indexes', path: '/search-indexes', heading: 'Search indexes' },
+  { link: 'Search tester', path: '/search-tester', heading: 'Search tester' },
   { link: 'Slow queries', path: '/slow-queries', heading: 'Slow queries' },
   { link: 'Index advice', path: '/index-advice', heading: 'Index advice' },
   { link: 'Backups', path: '/backups', heading: 'Backups' },

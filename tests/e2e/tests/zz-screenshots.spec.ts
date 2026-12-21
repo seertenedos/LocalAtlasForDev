@@ -46,6 +46,12 @@ test('capture every page', async ({ page }) => {
   await page.locator('#si-name').fill('new_index');
   await shot('search-indexes-editor');
 
+  await page.goto(`/search-tester?index=${encodeURIComponent(`${db}.products/products_text`)}`);
+  await page.locator('#st-text').fill('useful widget 42');
+  await page.locator('#st-run').click();
+  await expect(page.locator('#st-timing')).toBeVisible();
+  await shot('search-tester');
+
   await page.goto('/slow-queries');
   await expect(page.getByText('customerId').first()).toBeVisible({ timeout: 60_000 });
   await shot('slow-queries');

@@ -17,7 +17,9 @@ using LocalAtlas.Web.Queries;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents()
+    // The default of 32 KB drops the connection when a search with a long vector is pasted into the Search tester.
+    .AddHubOptions(o => o.MaximumReceiveMessageSize = 1024 * 1024);
 builder.Services.AddLocalAtlasInfrastructure(
     builder.Configuration.GetSection("LocalAtlas:Mongot").Get<MongotOptions>(),
     builder.Configuration.GetSection(MongoOptions.SectionName).Get<MongoOptions>(),
