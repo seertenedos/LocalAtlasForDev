@@ -8,6 +8,8 @@ public static class Display
 {
     public static string Number(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
 
+    public static string Runs(long value) => value == 1 ? "1 run" : $"{Number(value)} runs";
+
     public static string Ratio(double value) => value.ToString(value >= 100 ? "N0" : "0.#", CultureInfo.InvariantCulture);
 
     public static string Millis(double value) => value.ToString(value >= 10 ? "N0" : "0.##", CultureInfo.InvariantCulture);

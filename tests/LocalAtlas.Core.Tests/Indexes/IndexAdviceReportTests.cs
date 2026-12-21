@@ -176,4 +176,16 @@ public class IndexAdviceReportTests
         Assert.Empty(report.AlreadyCovered);
         Assert.Empty(report.Suggestions);
     }
+
+    [Fact]
+    public void Shapes_that_reach_the_same_index_for_different_reasons_each_show_their_reason()
+    {
+        var report = Build([
+            ProfileFixtures.Parsed("command", "\"distinct\""),
+            ProfileFixtures.Find("""{"customerId":1,"status":"new"}"""),
+        ]);
+
+        var suggestion = Assert.Single(report.Suggestions);
+        Assert.Equal("equality on customerId; distinct on status, or equality on customerId, status", suggestion.Why);
+    }
 }

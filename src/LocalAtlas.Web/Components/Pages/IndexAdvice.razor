@@ -47,7 +47,7 @@ else
                     <li>
                         <code>@q.Shape.Summary</code>
                         <span class="muted">
-                            @Display.Number(q.Executions) runs, examined @Display.Ratio(q.ExaminedPerReturned) per returned
+                            @Display.Runs(q.Executions), examined @Display.Ratio(q.ExaminedPerReturned) per returned
                             @if (q.CollectionScan) { <span class="flag bad">Collection scan</span> }
                             @if (q.InMemorySort) { <span class="flag bad">In-memory sort</span> }
                         </span>

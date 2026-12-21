@@ -25,7 +25,7 @@ public sealed record IndexAdviceReport(
 
     public static IndexAdviceReport Build(SlowQueryReport queries, IReadOnlyList<CollectionIndexes> collections, DateTimeOffset now)
     {
-        var suggestions = new Dictionary<string, (IndexAdvice.Suggest Advice, List<QueryShapeStats> Queries)>();
+        var suggestions = new Dictionary<string, (IndexAdvice.Suggest Advice, List<QueryShapeStats> Queries, List<string> Whys)>();
         var declined = new List<DeclinedAdvice>();
         var covered = new List<CoveredQuery>();
 
@@ -44,8 +44,9 @@ public sealed record IndexAdviceReport(
                 case IndexAdvice.Suggest suggest:
                     var key = $"{query.Shape.Database}.{query.Shape.Collection}|{string.Join(",", suggest.Keys.Select(k => $"{k.Field}:{k.Kind}"))}";
                     if (!suggestions.TryGetValue(key, out var group))
-                        suggestions[key] = group = (suggest, []);
+                        suggestions[key] = group = (suggest, [], []);
                     group.Queries.Add(query);
+                    if (!group.Whys.Contains(suggest.Why)) group.Whys.Add(suggest.Why);
                     break;
                 case IndexAdvice.Declined decline:
                     declined.Add(new DeclinedAdvice(query, decline.Reason));
@@ -61,7 +62,7 @@ public sealed record IndexAdviceReport(
             {
                 var shape = g.Queries[0].Shape;
                 return new IndexSuggestion(
-                    shape.Database, shape.Collection, g.Advice.Keys, g.Advice.Why, g.Advice.Note,
+                    shape.Database, shape.Collection, g.Advice.Keys, string.Join(", or ", g.Whys), g.Advice.Note,
                     CreateCommand(shape.Database, shape.Collection, g.Advice.Keys), g.Queries);
             })
             .OrderByDescending(s => s.Queries.Sum(q => q.DocsExamined))

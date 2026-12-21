@@ -139,6 +139,22 @@ jobs:
         env:
           LOCALATLAS_IT_MONGO: mongodb://admin:devpassword@127.0.0.1:27017/?directConnection=true&authSource=admin
         run: dotnet test tests/LocalAtlas.Infrastructure.Tests -c Release --filter "Category=Integration" --logger "console;verbosity=normal"
+      # End to end for slow queries and index advice: a real collection scan with an in-memory sort must
+      # show up on both pages, read from the live profiler.
+      - name: Slow queries and index advice see a real query
+        run: |
+          docker compose exec -T mongod mongosh --quiet -u admin -p devpassword --authenticationDatabase admin --eval '
+            const d = db.getSiblingDB("e2e");
+            d.orders.insertMany(Array.from({ length: 500 }, (_, i) => ({ customerId: i % 25, total: i })));
+            d.setProfilingLevel(2);
+            d.orders.find({ customerId: 7 }).sort({ total: -1 }).toArray();'
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:5080/slow-queries | grep -q 'customerId'; then seen=ok; break; fi
+            sleep 3
+          done
+          [ "${seen:-}" = ok ] || { echo "the query never appeared on Slow queries"; exit 1; }
+          curl -fsS http://127.0.0.1:5080/slow-queries | grep -q 'Collection scan'
+          curl -fsS http://127.0.0.1:5080/index-advice | grep -q 'customerId: 1, total: -1'
       - name: Logs
         if: always()
         run: docker compose logs --no-color --tail 200
