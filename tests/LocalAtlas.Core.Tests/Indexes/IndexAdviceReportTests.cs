@@ -125,7 +125,11 @@ public class IndexAdviceReportTests
         var log = new SlowQueryLog();
         log.Add(ProfileFixtures.Find("""{"customerId":7}"""));
         var report = IndexAdviceReport.Build(
-            log.Snapshot(), [new CollectionIndexes("shop", "customers", [Ix.Index("customerId_1", "customerId")])], Now);
+            log.Snapshot(),
+            [
+                new CollectionIndexes("shop", "customers", [Ix.Index("customerId_1", "customerId")]),
+                new CollectionIndexes("shop", "orders", [Ix.Id]),
+            ], Now);
 
         Assert.Single(report.Suggestions);
     }
@@ -148,5 +152,28 @@ public class IndexAdviceReportTests
 
         var command = Assert.Single(Build([op]).Suggestions).CreateCommand;
         Assert.Contains("""{ "we\"ird": 1 }""", command);
+    }
+
+    [Fact]
+    public void A_namespace_that_is_not_a_regular_collection_is_declined()
+    {
+        // Views and time-series collections are not in the catalog. An index cannot be created on a view,
+        // and time-series counts are per bucket, so the usual advice does not apply.
+        var report = Build([ProfileFixtures.Find("""{"a":1}""", ns: "shop.paidView")]);
+
+        Assert.Empty(report.Suggestions);
+        Assert.Contains("view", Assert.Single(report.Declined).Reason);
+    }
+
+    [Fact]
+    public void A_pipeline_that_writes_its_result_through_an_index_is_not_flagged()
+    {
+        var op = ProfileEntryParser.Parse(
+            """{"op":"insert","ns":"shop.orders","command":{"aggregate":"orders","pipeline":[{"$match":{"cust":"c30"}},{"$out":"copy"}],"cursor":{}},"keysExamined":25,"docsExamined":25,"nreturned":0,"ninserted":25,"planSummary":"IXSCAN { cust: 1 }","ts":{"$date":"2026-12-21T05:00:00Z"}}""")!;
+
+        var report = Build([op], Ix.Index("cust_1", "cust"));
+
+        Assert.Empty(report.AlreadyCovered);
+        Assert.Empty(report.Suggestions);
     }
 }

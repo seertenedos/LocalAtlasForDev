@@ -16,6 +16,10 @@ public sealed record ProfiledOperation
     public JsonObject? Sort { get; init; }
     public JsonArray? Pipeline { get; init; }
     public bool HasCollation { get; init; }
+    /// <summary>The caller named the index to use, so the planner had no choice.</summary>
+    public bool HasHint { get; init; }
+    /// <summary>The field a distinct command collects values of.</summary>
+    public string? DistinctKey { get; init; }
     /// <summary>True when the pipeline starts with $search, $searchMeta or $vectorSearch. mongot answers these.</summary>
     public bool IsSearch { get; init; }
     /// <summary>For example "COLLSCAN" or "IXSCAN { status: 1 }". Search queries have none.</summary>

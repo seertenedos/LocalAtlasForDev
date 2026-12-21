@@ -43,6 +43,9 @@ public static class IndexAdvisor
         if (op.HasCollation)
             throw new Decline("The query uses a collation. An index helps only if it has the same collation, which this advisor does not work out.");
 
+        if (op.HasHint)
+            throw new Decline("The query names its index with hint, so it will not use a different one. Remove the hint to get advice.");
+
         var (filter, sort) = FilterAndSort(op);
 
         var roles = new Dictionary<string, Role>();
@@ -50,6 +53,9 @@ public static class IndexAdvisor
         if (filter is not null) Collect(filter, roles, order);
 
         var sortKeys = SortKeys(sort);
+        // distinct can walk an index on its key straight after the equality fields, without reading documents.
+        var isDistinct = op.DistinctKey is { Length: > 0 } && sortKeys.Count == 0;
+        if (isDistinct) sortKeys.Add(new IndexKey(op.DistinctKey!, "1"));
         if (sortKeys.Count > 0 && roles.ContainsValue(Role.In))
             throw new Decline("The query combines $in with a sort. Whether the index can give the sort order depends on the size of the $in list, so the best key order is not clear from the shape.");
 
@@ -76,6 +82,9 @@ public static class IndexAdvisor
             return new IndexAdvice.NotNeeded("The query has no filter and no sort, so it reads the whole collection by design.");
         }
 
+        if (equality.Count + sortPart.Count + range.Count > 32)
+            throw new Decline("The query would need an index with more than 32 fields, which MongoDB does not allow.");
+
         var covering = existing.FirstOrDefault(i => Covers(i, equality, sortPart, range));
         if (covering is not null) return new IndexAdvice.Covered(covering.Name);
 
@@ -86,7 +95,7 @@ public static class IndexAdvisor
         var why = string.Join("; ", new[]
         {
             equality.Count > 0 ? "equality on " + string.Join(", ", equality) : null,
-            sortPart.Count > 0 ? "sort on " + string.Join(", ", sortPart.Select(k => k.Field)) : null,
+            sortPart.Count > 0 ? (isDistinct ? "distinct on " : "sort on ") + string.Join(", ", sortPart.Select(k => k.Field)) : null,
             range.Count > 0 ? "range on " + string.Join(", ", range) : null,
         }.Where(p => p is not null));
         var note = residual.Count > 0
@@ -102,18 +111,37 @@ public static class IndexAdvisor
         var stages = (op.Pipeline ?? []).OfType<JsonObject>().Where(s => s.Count == 1).ToList();
         if (stages.Count == 0) return (null, null);
 
-        // Only $match stages at the very start, and a $sort straight after them, can use a collection index.
-        var filter = new JsonObject();
+        foreach (var stage in stages)
+        {
+            var (name, body) = stage.First();
+            if (name is "$lookup" or "$graphLookup" or "$unionWith")
+                throw new Decline(OtherCollectionReason(name, body));
+        }
+
+        // $match stages and one $sort at the very start can use a collection index. The server moves a $match
+        // that directly follows the $sort ahead of it, so that $match is part of the filter too.
         var parts = new JsonArray();
-        var index = 0;
-        for (; index < stages.Count && stages[index].First().Key == "$match"; index++)
-            parts.Add(stages[index].First().Value?.DeepClone() ?? new JsonObject());
-        if (parts.Count > 0) filter["$and"] = parts;
-        var sort = index < stages.Count && stages[index].First().Key == "$sort" ? stages[index].First().Value as JsonObject : null;
+        JsonObject? sort = null;
+        foreach (var stage in stages)
+        {
+            var (name, body) = stage.First();
+            if (name == "$match") parts.Add(body?.DeepClone() ?? new JsonObject());
+            else if (name == "$sort" && sort is null) sort = body as JsonObject;
+            else break;
+        }
 
         if (parts.Count == 0 && sort is null)
             throw new Decline($"The pipeline starts with {stages[0].First().Key}, not $match or $sort, so its shape does not show which index would help.");
-        return (parts.Count > 0 ? filter : null, sort);
+        return (parts.Count > 0 ? new JsonObject { ["$and"] = parts } : null, sort);
+    }
+
+    private static string OtherCollectionReason(string stage, JsonNode? body)
+    {
+        var spec = body as JsonObject;
+        var other = (body as JsonValue)?.ToString() ?? (spec?["from"] ?? spec?["coll"])?.ToString() ?? "another collection";
+        var field = (spec?["foreignField"] ?? spec?["connectToField"])?.ToString();
+        var hint = field is null ? "" : $" Check that {other}.{field} has an index.";
+        return $"The pipeline reads {other} with {stage}. The profiler's counts and plan mix both collections, so the advisor cannot tell which one needs an index.{hint}";
     }
 
     private static void Collect(JsonObject filter, Dictionary<string, Role> roles, List<string> order)
@@ -179,7 +207,8 @@ public static class IndexAdvisor
                     throw new Decline($"The $in list for {field} holds an array. Indexes over array fields follow different rules, so no index is suggested.");
                 if (items.Any(i => i is JsonObject o && IsRegex(o)))
                     throw new Decline($"The $in list for {field} holds a regular expression. Whether an index helps depends on the pattern, so no index is suggested.");
-                role = Role.In;
+                // One value is plain equality. A longer list changes how the index can give a sort order.
+                role = items.Count == 1 ? Role.Equality : Role.In;
             }
             else if (RangeOperators.Contains(op)) role = Role.Range;
             else if (ResidualOperators.Contains(op)) role = Role.Residual;

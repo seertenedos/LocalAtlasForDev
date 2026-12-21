@@ -32,7 +32,13 @@ public sealed record IndexAdviceReport(
         foreach (var query in queries.Queries.Where(NeedsAttention))
         {
             var existing = collections
-                .FirstOrDefault(c => c.Database == query.Shape.Database && c.Collection == query.Shape.Collection)?.Indexes ?? [];
+                .FirstOrDefault(c => c.Database == query.Shape.Database && c.Collection == query.Shape.Collection)?.Indexes;
+            if (existing is null)
+            {
+                declined.Add(new DeclinedAdvice(query,
+                    $"{query.Shape.Database}.{query.Shape.Collection} is not a regular collection. It may be a view or a time-series collection, where this advice does not apply, or it has been dropped."));
+                continue;
+            }
             switch (IndexAdvisor.Advise(query.Shape, existing))
             {
                 case IndexAdvice.Suggest suggest:

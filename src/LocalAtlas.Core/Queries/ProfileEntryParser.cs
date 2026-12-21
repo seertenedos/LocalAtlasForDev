@@ -41,6 +41,7 @@ public static class ProfileEntryParser
         {
             kind = QueryKind.Update;
             filter = command["q"] as JsonObject;
+            sort = command["sort"] as JsonObject; // updateOne takes a sort since MongoDB 8.0
             returned = Number(doc["nMatched"]);
         }
         else if (op == "remove")
@@ -59,6 +60,9 @@ public static class ProfileEntryParser
         {
             kind = QueryKind.Aggregate;
             pipeline = command["pipeline"] as JsonArray ?? [];
+            // A pipeline ending in $out or $merge returns nothing to the client. What it wrote is its result.
+            if ((pipeline.LastOrDefault() as JsonObject)?.FirstOrDefault().Key is "$out" or "$merge")
+                returned = Number(doc["ninserted"]) + Number(doc["nMatched"]);
         }
         else if (command.ContainsKey("count"))
         {
@@ -92,6 +96,8 @@ public static class ProfileEntryParser
             Sort = sort is { Count: > 0 } ? sort : null,
             Pipeline = pipeline,
             HasCollation = command["collation"] is JsonObject,
+            HasHint = command["hint"] is not null,
+            DistinctKey = kind == QueryKind.Distinct ? Text(command["key"]) : null,
             IsSearch = firstStage is not null && SearchStages.Contains(firstStage),
             PlanSummary = Text(doc["planSummary"]),
             KeysExamined = Number(doc["keysExamined"]),

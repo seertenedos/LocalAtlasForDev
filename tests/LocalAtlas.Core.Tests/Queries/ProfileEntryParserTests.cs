@@ -151,4 +151,42 @@ public class ProfileEntryParserTests
     {
         Assert.Equal(22, ProfileFixtures.All().Count());
     }
+
+    // Found by checking against a live MongoDB 9.0.9
+
+    [Fact]
+    public void Update_with_a_sort_reports_the_sort()
+    {
+        var op = ProfileEntryParser.Parse(
+            """{"op":"update","ns":"shop.orders","command":{"q":{"status":"paid"},"u":{"$set":{"f":1}},"sort":{"total":-1},"multi":false,"upsert":false},"docsExamined":5000,"nMatched":1,"hasSortStage":true,"planSummary":"COLLSCAN","ts":{"$date":"2026-12-21T05:00:00Z"}}""");
+
+        Assert.Equal("""{"total":-1}""", op!.Sort!.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData("""{"$out":"copy"}""")]
+    [InlineData("""{"$merge":{"into":"copy"}}""")]
+    public void Pipeline_that_writes_its_result_counts_written_documents_as_returned(string lastStage)
+    {
+        var op = ProfileEntryParser.Parse(
+            """{"op":"insert","ns":"shop.orders","command":{"aggregate":"orders","pipeline":[{"$match":{"cust":"c30"}},STAGE],"cursor":{}},"keysExamined":25,"docsExamined":25,"nreturned":0,"ninserted":20,"nMatched":5,"planSummary":"IXSCAN { cust: 1 }","ts":{"$date":"2026-12-21T05:00:00Z"}}"""
+                .Replace("STAGE", lastStage));
+
+        Assert.Equal(QueryKind.Aggregate, op!.Kind);
+        Assert.Equal(25, op.Returned);
+    }
+
+    [Fact]
+    public void Hint_is_noticed()
+    {
+        Assert.True(ProfileFixtures.Find("""{"a":1}""", extra: "\"hint\":{\"_id\":1}").HasHint);
+        Assert.True(ProfileFixtures.Find("""{"a":1}""", extra: "\"hint\":\"a_1\"").HasHint);
+        Assert.False(ProfileFixtures.Find("""{"a":1}""").HasHint);
+    }
+
+    [Fact]
+    public void Distinct_reports_its_key()
+    {
+        Assert.Equal("status", ProfileFixtures.Parsed("command", "\"distinct\"").DistinctKey);
+    }
 }

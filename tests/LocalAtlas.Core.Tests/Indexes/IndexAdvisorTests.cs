@@ -128,7 +128,6 @@ public class IndexAdvisorTests
     {
         Assert.Equal("customerId:1", Suggested(ProfileFixtures.Parsed("update", "\"customerId\":12")));
         Assert.Equal("name:1", Suggested(ProfileFixtures.Parsed("remove", "n1999")));
-        Assert.Equal("customerId:1", Suggested(ProfileFixtures.Parsed("command", "\"distinct\"")));
         Assert.Equal("customerId:1, total:-1", Suggested(ProfileFixtures.Parsed("command", "\"findAndModify\"")));
     }
 
@@ -204,7 +203,7 @@ public class IndexAdvisorTests
 
     [Theory]
     [InlineData("""[{"$group":{"_id":"$status","n":{"$sum":1}}}]""")]
-    [InlineData("""[{"$lookup":{"from":"c","localField":"a","foreignField":"b","as":"x"}},{"$match":{"a":1}}]""")]
+    [InlineData("""[{"$project":{"a":1}},{"$match":{"a":1}}]""")]
     [InlineData("""[{"$unwind":"$tags"},{"$match":{"tags":"a"}}]""")]
     public void Pipelines_that_do_not_start_with_match_or_sort_are_declined(string pipeline)
     {
@@ -309,5 +308,86 @@ public class IndexAdvisorTests
 
         var advice = Assert.IsType<IndexAdvice.Suggest>(Advise(op));
         Assert.Equal("equality on customerId; sort on createdAt; range on total", advice.Why);
+    }
+
+    // Found by checking against a live MongoDB 9.0.9
+
+    [Fact]
+    public void Match_straight_after_a_leading_sort_is_part_of_the_filter()
+    {
+        // The server moves the $match ahead of the $sort, so the index should lead with the equality field.
+        var op = ProfileFixtures.Aggregate("""[{"$sort":{"created":1}},{"$match":{"status":"shipped"}}]""");
+
+        Assert.Equal("status:1, created:1", Suggested(op));
+    }
+
+    [Fact]
+    public void Match_after_sort_and_limit_is_not_part_of_the_filter()
+    {
+        var op = ProfileFixtures.Aggregate("""[{"$sort":{"created":1}},{"$limit":5},{"$match":{"status":"shipped"}}]""");
+
+        Assert.Equal("created:1", Suggested(op));
+    }
+
+    [Theory]
+    [InlineData("""[{"$match":{"cust":"c1"}},{"$lookup":{"from":"customers","localField":"cust","foreignField":"code","as":"c"}}]""", "customers")]
+    [InlineData("""[{"$match":{"cust":"c1"}},{"$graphLookup":{"from":"people","startWith":"$boss","connectFromField":"boss","connectToField":"name","as":"chain"}}]""", "people")]
+    [InlineData("""[{"$match":{"cust":"c1"}},{"$unionWith":{"coll":"archive","pipeline":[]}}]""", "archive")]
+    [InlineData("""[{"$match":{"cust":"c1"}},{"$unionWith":"archive"}]""", "archive")]
+    public void Pipelines_that_read_another_collection_are_declined_and_name_it(string pipeline, string other)
+    {
+        var reason = DeclineReason(ProfileFixtures.Aggregate(pipeline));
+
+        Assert.Contains(other, reason);
+        Assert.Contains("mix", reason);
+    }
+
+    [Fact]
+    public void Lookup_decline_names_the_foreign_field_to_index()
+    {
+        var reason = DeclineReason(ProfileFixtures.Aggregate(
+            """[{"$lookup":{"from":"customers","localField":"cust","foreignField":"code","as":"c"}}]"""));
+
+        Assert.Contains("customers.code", reason);
+    }
+
+    [Fact]
+    public void A_hinted_query_is_declined_because_it_will_not_use_another_index()
+    {
+        Assert.Contains("hint", DeclineReason(ProfileFixtures.Find("""{"cust":"c22"}""", extra: "\"hint\":{\"_id\":1}")));
+    }
+
+    [Fact]
+    public void In_with_one_value_and_a_sort_is_plain_equality()
+    {
+        var op = ProfileFixtures.Find("""{"cust":{"$in":["c1"]}}""", sort: """{"created":1}""");
+
+        Assert.Equal("cust:1, created:1", Suggested(op));
+    }
+
+    [Fact]
+    public void More_than_32_keys_is_declined_because_the_server_rejects_such_an_index()
+    {
+        var filter = "{" + string.Join(",", Enumerable.Range(0, 33).Select(i => $"\"f{i}\":1")) + "}";
+
+        Assert.Contains("32", DeclineReason(ProfileFixtures.Find(filter)));
+    }
+
+    [Fact]
+    public void Distinct_adds_its_key_after_the_equality_fields()
+    {
+        var advice = Assert.IsType<IndexAdvice.Suggest>(Advise(ProfileFixtures.Parsed("command", "\"distinct\"")));
+
+        Assert.Equal("customerId:1, status:1", Ix.Text(advice.Keys));
+        Assert.Equal("equality on customerId; distinct on status", advice.Why);
+    }
+
+    [Fact]
+    public void Update_with_a_sort_gets_the_sort_in_its_index()
+    {
+        var op = ProfileEntryParser.Parse(
+            """{"op":"update","ns":"shop.orders","command":{"q":{"status":"paid"},"u":{"$set":{"f":1}},"sort":{"total":-1},"multi":false},"docsExamined":5000,"nMatched":1,"hasSortStage":true,"planSummary":"COLLSCAN","ts":{"$date":"2026-12-21T05:00:00Z"}}""")!;
+
+        Assert.Equal("status:1, total:-1", Suggested(op));
     }
 }
