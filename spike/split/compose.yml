@@ -1,0 +1,82 @@
+# Spike layout B: separate MongoDB Community Server and Community Search (mongot) containers,
+# with keyfile + username/password authentication.
+name: localatlas-b
+services:
+  init:
+    image: mongodb/mongodb-community-server:${MONGODB_VERSION:-9.0.9}-ubi9
+    user: "0:0"
+    environment:
+      MONGOT_PASSWORD: ${LOCALATLAS_MONGOT_PASSWORD:-mongotdevpassword}
+    entrypoint: ["bash", "-ec"]
+    command:
+      - |
+        if [ ! -f /secrets/mongod/keyfile ]; then
+          head -c 756 /dev/urandom | base64 -w0 > /secrets/mongod/keyfile
+        fi
+        chown mongod:mongod /secrets/mongod/keyfile
+        chmod 400 /secrets/mongod/keyfile
+        printf '%s' "$$MONGOT_PASSWORD" > /secrets/mongot/password
+        chmod 400 /secrets/mongot/password
+        ls -ln /secrets/mongod /secrets/mongot
+    volumes:
+      - secrets-mongod:/secrets/mongod
+      - secrets-mongot:/secrets/mongot
+
+  mongod:
+    image: mongodb/mongodb-community-server:${MONGODB_VERSION:-9.0.9}-ubi9
+    hostname: mongod
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      LOCALATLAS_ADMIN_USER: ${LOCALATLAS_ADMIN_USER:-admin}
+      LOCALATLAS_ADMIN_PASSWORD: ${LOCALATLAS_ADMIN_PASSWORD:-devpassword}
+      LOCALATLAS_MONGOT_PASSWORD: ${LOCALATLAS_MONGOT_PASSWORD:-mongotdevpassword}
+    command:
+      - mongod
+      - --replSet=rs0
+      - --keyFile=/secrets/mongod/keyfile
+      - --bind_ip_all
+      - --profile=2
+      - --wiredTigerCacheSizeGB=0.5
+      - --setParameter=searchIndexManagementHostAndPort=mongot:27028
+      - --setParameter=mongotHost=mongot:27028
+      - --setParameter=skipAuthenticationToSearchIndexManagementServer=false
+      - --setParameter=useGrpcForSearch=true
+      - --setParameter=searchTLSMode=disabled
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - db:/data/db
+      - configdb:/data/configdb
+      - secrets-mongod:/secrets/mongod:ro
+      - ./scripts:/scripts:ro
+    healthcheck:
+      # Idempotent bootstrap: initiates the replica set and creates users through the
+      # localhost exception on first run, then just verifies on later runs.
+      test: ["CMD", "mongosh", "--quiet", "--norc", "/scripts/bootstrap.js"]
+      interval: 5s
+      timeout: 30s
+      retries: 30
+      start_period: 10s
+
+  mongot:
+    image: mongodb/mongodb-community-search:${MONGOT_VERSION:-1.80.0}
+    hostname: mongot
+    depends_on:
+      mongod:
+        condition: service_healthy
+    environment:
+      JDK_JAVA_OPTIONS: ${MONGOT_JAVA_OPTIONS:--Xms512m -Xmx512m}
+    restart: unless-stopped
+    volumes:
+      - mongot:/data/mongot
+      - secrets-mongot:/secrets/mongot:ro
+      - ./mongot.yml:/mongot-on-prem/config.default.yml:ro
+
+volumes:
+  db:
+  configdb:
+  mongot:
+  secrets-mongod:
+  secrets-mongot:

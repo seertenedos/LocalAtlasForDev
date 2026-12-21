@@ -1,0 +1,20 @@
+name: compose-spike
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["spike/**", ".github/workflows/spike.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  spike:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [atlas-local, split]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe ${{ matrix.variant }}
+        run: spike/check.sh ${{ matrix.variant }}
