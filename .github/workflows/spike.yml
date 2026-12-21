@@ -14,10 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         variant: [atlas-local, split]
+        # mongot will not build indexes when the disk is about 85% full, and hosted
+        # runners start near that, so space is freed first. See spike/README.md.
         free_disk: [true]
-        include:
-          - variant: split
-            free_disk: false
     steps:
       - uses: actions/checkout@v4
       - name: Free runner disk space
