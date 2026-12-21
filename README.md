@@ -22,4 +22,5 @@ Default credentials are `admin` / `devpassword`; override with `LOCALATLAS_ADMIN
 | `LocalAtlas.Infrastructure` | Adapters over HTTP and MongoDB.Driver |
 | `LocalAtlas.Web` | Blazor Server UI |
 
-The compose layout was chosen in `spike/`; see `spike/README.md`.
+Adding this stack to another project: [docs/adopting.md](docs/adopting.md). Starting over and upgrading:
+[docs/reset-and-upgrade.md](docs/reset-and-upgrade.md). The compose layout was chosen in `spike/`; see `spike/README.md`.
