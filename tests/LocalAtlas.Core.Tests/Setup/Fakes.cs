@@ -41,9 +41,15 @@ internal sealed class FakeMongoAdmin : IMongoAdmin
         return Task.CompletedTask;
     }
 
+    public Dictionary<string, long> ProfileSizes = new();
+
+    public Task<long?> GetProfileCollectionSizeAsync(string database, CancellationToken ct) =>
+        Task.FromResult(ProfileSizes.TryGetValue(database, out var s) ? s : (long?)null);
+
     public Task ResizeProfileCollectionAsync(string database, long bytes, CancellationToken ct)
     {
         Resized.Add((database, bytes));
+        ProfileSizes[database] = bytes;
         return Task.CompletedTask;
     }
 
@@ -83,6 +89,7 @@ internal sealed class FakeMongot : IMongotClient
 internal sealed class FakeProbe(FakeTimeProvider clock) : ISearchProbe
 {
     public int QueryableAfterPolls = 1;
+    public int QueryErrors;
     public int HitsAfterQueries = 1;
     public Exception? PrepareError;
     public int Polls, Queries;
@@ -104,6 +111,10 @@ internal sealed class FakeProbe(FakeTimeProvider clock) : ISearchProbe
     public Task<int> QueryAsync(CancellationToken ct)
     {
         clock.Advance(TimeSpan.FromSeconds(1));
+        if (QueryErrors-- > 0)
+        {
+            return Task.FromException<int>(new MongoAdminException(MongoAdminFailure.CommandFailed, "gRPC stream establishment was cancelled"));
+        }
         return Task.FromResult(++Queries >= HitsAfterQueries ? 1 : 0);
     }
 

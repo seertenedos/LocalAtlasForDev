@@ -31,9 +31,13 @@ public class MongoErrorsTests
     }
 
     [Fact]
-    public void Authentication_failure_is_unauthorized() =>
-        Assert.Equal(MongoAdminFailure.Unauthorized,
-            MongoErrors.Translate(new MongoAuthenticationException(Connection, "Authentication failed.")).Failure);
+    public void Authentication_failure_is_unauthorized_with_a_plain_message()
+    {
+        // The real driver message, seen in CI against atlas-local.
+        var e = MongoErrors.Translate(new MongoAuthenticationException(Connection, "Unable to authenticate using sasl protocol mechanism SCRAM-SHA-256."));
+        Assert.Equal(MongoAdminFailure.Unauthorized, e.Failure);
+        Assert.Equal("Authentication failed.", e.Message);
+    }
 
     [Fact]
     public void Connection_failure_is_unreachable() =>
@@ -51,7 +55,8 @@ public class MongoErrorsTests
     [Fact]
     public void Server_selection_timeout_caused_by_bad_credentials_says_so()
     {
-        var e = MongoErrors.Translate(new TimeoutException("... MongoAuthenticationException: Authentication failed. ..."));
+        var e = MongoErrors.Translate(new TimeoutException("... MongoAuthenticationException: Unable to authenticate using sasl ..."));
+        Assert.Equal(MongoAdminFailure.Unauthorized, e.Failure);
         Assert.Equal("Authentication failed.", e.Message);
     }
 

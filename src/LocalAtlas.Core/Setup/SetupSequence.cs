@@ -59,8 +59,12 @@ public sealed class SetupSequence(
         return new SetupReport(steps, versions, warning, clock.GetUtcNow());
     }
 
-    /// <summary>Turns profiling on for databases created since the last run. Run on a timer after setup.</summary>
-    public Task<SetupStepResult> EnsureProfilingAsync(CancellationToken ct) => RunStepAsync(SetupSteps.Profiling, ct);
+    /// <summary>
+    /// The cheap re-checks run on a timer after setup passed: profiling for new databases, and the cache size
+    /// and profiling levels again in case mongod restarted (both are runtime settings and reset on restart).
+    /// </summary>
+    public async Task<IReadOnlyList<SetupStepResult>> SweepAsync(CancellationToken ct) =>
+        [await RunStepAsync(SetupSteps.CacheSize, ct), await RunStepAsync(SetupSteps.Profiling, ct)];
 
     private async Task<SetupStepResult> RunStepAsync(string name, CancellationToken ct)
     {
@@ -137,7 +141,7 @@ public sealed class SetupSequence(
     private async Task<(bool, string)> ProfilingAsync(CancellationToken ct)
     {
         var databases = (await mongo.ListDatabasesAsync(ct))
-            .Where(d => !SystemDatabases.Contains(d) && d != options.ProbeDatabase).ToArray();
+            .Where(d => !SystemDatabases.Contains(d) && d != options.ProbeDatabase && !IsInternal(d)).ToArray();
         if (databases.Length == 0)
         {
             return (true, "No databases yet. New ones are picked up automatically.");
@@ -152,8 +156,13 @@ public sealed class SetupSequence(
                 {
                     continue;
                 }
-                // Resize first: it needs profiling off, and a bigger buffer keeps the drain from losing entries.
-                await mongo.ResizeProfileCollectionAsync(db, options.ProfileSizeMb * Mb, ct);
+                // Level resets to 0 when mongod restarts, but the buffer survives: resize only when it is wrong,
+                // since resizing drops the history in it. Resize first because it needs profiling off.
+                var size = options.ProfileSizeMb * Mb;
+                if (await mongo.GetProfileCollectionSizeAsync(db, ct) != size)
+                {
+                    await mongo.ResizeProfileCollectionAsync(db, size, ct);
+                }
                 await mongo.SetProfilingAsync(db, 2, null, ct);
             }
             catch (Exception e) when (e is not OperationCanceledException)
@@ -166,6 +175,9 @@ public sealed class SetupSequence(
             ? (true, $"Level 2 on {databases.Length} databases")
             : (false, string.Join(Environment.NewLine, errors));
     }
+
+    // mongot keeps its own metadata on mongod (for example __mdb_internal_search); names starting "__" are not user data.
+    private static bool IsInternal(string database) => database.StartsWith("__", StringComparison.Ordinal);
 
     private async Task<(bool, string)> MongotReadyAsync(CancellationToken ct)
     {
@@ -208,25 +220,18 @@ public sealed class SetupSequence(
             await probe.PrepareAsync(ct);
             var deadline = clock.GetUtcNow() + options.ProbeTimeout;
 
-            while (!await probe.IsQueryableAsync(ct))
+            var queryable = await RetryUntilAsync(deadline, async () => await probe.IsQueryableAsync(ct), ct);
+            if (!queryable.Ok)
             {
-                if (clock.GetUtcNow() >= deadline)
-                {
-                    return (false, $"The test search index was not queryable after {options.ProbeTimeout.TotalSeconds:0} seconds.");
-                }
-                await Task.Delay(options.ProbePollInterval, clock, ct);
+                return (false, $"The test search index was not queryable after {options.ProbeTimeout.TotalSeconds:0} seconds.{queryable.LastError}");
             }
 
-            // A queryable index can lag the insert by a moment, so retry the query until the deadline.
-            while (await probe.QueryAsync(ct) == 0)
-            {
-                if (clock.GetUtcNow() >= deadline)
-                {
-                    return (false, "The test search index is queryable but $search returned no results.");
-                }
-                await Task.Delay(options.ProbePollInterval, clock, ct);
-            }
-            return (true, "Created, queried and dropped a test index");
+            // A queryable index can lag the insert by a moment, and mongot's first query stream can fail
+            // ("gRPC stream establishment was cancelled", seen in CI), so retry until the deadline.
+            var found = await RetryUntilAsync(deadline, async () => await probe.QueryAsync(ct) > 0, ct);
+            return found.Ok
+                ? (true, "Created, queried and dropped a test index")
+                : (false, $"The test search index is queryable but $search returned no results.{found.LastError}");
         }
         finally
         {
@@ -238,6 +243,31 @@ public sealed class SetupSequence(
             {
                 // Best effort: the next run's Prepare starts from whatever is left.
             }
+        }
+    }
+
+    // Polls until the check passes or the deadline passes. Classified errors are retried; the last one is reported.
+    private async Task<(bool Ok, string LastError)> RetryUntilAsync(DateTimeOffset deadline, Func<Task<bool>> check, CancellationToken ct)
+    {
+        var lastError = "";
+        while (true)
+        {
+            try
+            {
+                if (await check())
+                {
+                    return (true, "");
+                }
+            }
+            catch (MongoAdminException e)
+            {
+                lastError = $" Last error: {e.Message}";
+            }
+            if (clock.GetUtcNow() >= deadline)
+            {
+                return (false, lastError);
+            }
+            await Task.Delay(options.ProbePollInterval, clock, ct);
         }
     }
 

@@ -30,6 +30,9 @@ public interface IMongoAdmin
     /// <summary>Level is per database. slowMs, when given, is instance-wide.</summary>
     Task SetProfilingAsync(string database, int level, int? slowMs, CancellationToken ct);
 
+    /// <summary>Max size of the capped system.profile collection, or null when it does not exist yet.</summary>
+    Task<long?> GetProfileCollectionSizeAsync(string database, CancellationToken ct);
+
     /// <summary>
     /// Recreates system.profile as a capped collection of the given size (the default 1 MB wraps in seconds at
     /// level 2). Turns profiling off while it does so and restores the previous level.

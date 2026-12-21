@@ -30,7 +30,10 @@ public sealed class SetupRunner(SetupSequence sequence, SetupState state, SetupO
                 }
                 else
                 {
-                    state.UpdateStep(await sequence.EnsureProfilingAsync(stoppingToken));
+                    foreach (var step in await sequence.SweepAsync(stoppingToken))
+                    {
+                        state.UpdateStep(step);
+                    }
                 }
 
                 var passed = state.LastReport?.AllDone == true;
@@ -42,6 +45,13 @@ public sealed class SetupRunner(SetupSequence sequence, SetupState state, SetupO
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 return;
+            }
+            catch (Exception e)
+            {
+                // Never let a bug here stop the host: the rest of the app is still useful.
+                log.LogError(e, "Setup run crashed; retrying");
+                fullRun = true;
+                await Task.Delay(options.RetryInterval, stoppingToken).ContinueWith(_ => { }, TaskScheduler.Default);
             }
         }
     }

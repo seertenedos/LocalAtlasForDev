@@ -114,12 +114,15 @@ jobs:
       - name: Setup page renders
         run: curl -fsS http://127.0.0.1:5080/setup | grep -q "Setup"
       # Records facts the design still lists as unverified. Informational only.
-      - name: Diagnostics (mongot heap and version)
+      - name: Diagnostics (mongot heap, metrics, databases)
         if: always()
         run: |
-          docker compose exec -T mongod sh -c 'ps -eo args | grep -i [j]ava | head -3' || true
-          docker compose exec -T mongod sh -c 'curl -s localhost:9946/metrics 2>/dev/null || wget -qO- localhost:9946/metrics' \
-            | grep -E "^jvm_memory_max_bytes|^jvm_memory_(used|committed)_bytes\{area=\"heap|version|build_info" | head -20 || true
+          docker compose exec -T mongod sh -c 'for p in /proc/[0-9]*; do tr "\0" " " < $p/cmdline 2>/dev/null | grep -i java | cut -c1-400; done' || true
+          docker compose exec -T mongod sh -c 'curl -s localhost:9946/metrics' > metrics.txt || true
+          grep -iE "^jvm_memory_(max|used)_bytes.*heap|version|build" metrics.txt | head -20 || true
+          echo "metric families: $(grep -c '^# TYPE' metrics.txt || true)"
+          docker compose exec -T mongod mongosh --quiet -u admin -p devpassword --authenticationDatabase admin \
+            --eval 'db.adminCommand({listDatabases:1}).databases.map(d => d.name).join(", ")' || true
       - name: Home page renders
         run: curl -fsS http://127.0.0.1:5080/ | grep -q LocalAtlas
       - name: Logs

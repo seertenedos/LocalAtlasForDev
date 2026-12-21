@@ -49,6 +49,9 @@ public class MongoAdminIntegrationTests(AtlasLocalFixture fx)
         Assert.Contains(entries, e => e.GetValue("appName", "").AsString == "SomeDevApp" && e["op"] == "query");
         Assert.DoesNotContain(entries, e => e.GetValue("appName", "").AsString == "LocalAtlas");
 
+        Assert.Equal(2 * 1024 * 1024, await Admin.GetProfileCollectionSizeAsync(db, Ct));
+        Assert.Null(await Admin.GetProfileCollectionSizeAsync("it_never_profiled", Ct));
+
         var capped = await fx.Client.GetDatabase(db).RunCommandAsync<BsonDocument>(new BsonDocument("collStats", "system.profile"));
         Assert.True(capped["capped"].ToBoolean());
         Assert.Equal(2 * 1024 * 1024, capped["maxSize"].ToInt64());

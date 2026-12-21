@@ -56,6 +56,20 @@ public sealed class MongoAdmin(IMongoClient client, MongoOptions options) : IMon
         return RunAsync(client.GetDatabase(database), command, ct);
     }
 
+    public Task<long?> GetProfileCollectionSizeAsync(string database, CancellationToken ct) =>
+        Guard<long?>(async () =>
+        {
+            var db = client.GetDatabase(database);
+            var filter = new BsonDocument("name", "system.profile");
+            using var cursor = await db.ListCollectionsAsync(new ListCollectionsOptions { Filter = filter }, ct);
+            var info = await cursor.FirstOrDefaultAsync(ct);
+            if (info is null || !info.TryGetValue("options", out var o) || !o.AsBsonDocument.TryGetValue("size", out var size))
+            {
+                return null;
+            }
+            return size.ToInt64();
+        });
+
     public async Task ResizeProfileCollectionAsync(string database, long bytes, CancellationToken ct)
     {
         var db = client.GetDatabase(database);

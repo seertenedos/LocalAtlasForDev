@@ -46,7 +46,8 @@ public sealed class AtlasLocalFixture : IAsyncLifetime
             .WithPortBinding(27017, true)
             .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted(
                 "mongosh", "--quiet", "-u", User, "-p", Password, "--authenticationDatabase", "admin",
-                "--eval", "if (db.adminCommand('hello').setName === undefined) quit(1)"))
+                // Writable primary and mongotUser both exist only once the image's init script has finished.
+                "--eval", "const h = db.adminCommand('hello'); if (!h.isWritablePrimary || db.getSiblingDB('admin').getUser('mongotUser') === null) quit(1)"))
             .Build();
         await _container.StartAsync();
         Options = new MongoOptions

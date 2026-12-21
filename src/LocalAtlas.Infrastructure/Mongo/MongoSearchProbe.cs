@@ -44,7 +44,15 @@ public sealed class MongoSearchProbe(IMongoClient client, SetupOptions options) 
         return (await cursor.ToListAsync(ct)).Count;
     });
 
-    public Task CleanupAsync(CancellationToken ct) => Guard(() => client.DropDatabaseAsync(options.ProbeDatabase, ct));
+    // Drop the index explicitly first: mongot removes it asynchronously after a dropDatabase.
+    public Task CleanupAsync(CancellationToken ct) => Guard(async () =>
+    {
+        if (await ExistsAsync(ct))
+        {
+            await Collection.SearchIndexes.DropOneAsync(IndexName, ct);
+        }
+        await client.DropDatabaseAsync(options.ProbeDatabase, ct);
+    });
 
     private async Task<bool> ExistsAsync(CancellationToken ct) => await FindAsync(ct) is not null;
 

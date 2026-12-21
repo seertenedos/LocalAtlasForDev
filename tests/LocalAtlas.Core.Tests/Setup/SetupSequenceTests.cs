@@ -150,6 +150,23 @@ public class SetupSequenceTests
     }
 
     [Fact]
+    public async Task Probe_retries_transient_search_errors()
+    {
+        _probe.QueryErrors = 2;
+        var step = Step(await Sequence().RunAsync(null, CancellationToken.None), SetupSteps.SearchProbe);
+        Assert.Equal(StepState.Done, step.State);
+    }
+
+    [Fact]
+    public async Task Probe_that_keeps_failing_reports_the_last_error()
+    {
+        _probe.QueryErrors = int.MaxValue;
+        var step = Step(await Sequence().RunAsync(null, CancellationToken.None), SetupSteps.SearchProbe);
+        Assert.Equal(StepState.Failed, step.State);
+        Assert.Contains("gRPC stream establishment was cancelled", step.Error);
+    }
+
+    [Fact]
     public async Task Probe_error_is_reported_raw()
     {
         _probe.PrepareError = new MongoAdminException(MongoAdminFailure.CommandFailed, "Error connecting to Search Index Management service.");
@@ -201,7 +218,7 @@ public class SetupSequenceTests
     [Fact]
     public async Task Profiling_is_turned_on_for_user_databases_only()
     {
-        _mongo.Databases = ["admin", "config", "local", "localatlas_setup", "shop", "blog"];
+        _mongo.Databases = ["admin", "config", "local", "localatlas_setup", "__mdb_internal_search", "shop", "blog"];
         _mongo.Profiling["blog"] = new ProfilingStatus(2, 100);
 
         var step = Step(await Sequence().RunAsync(null, CancellationToken.None), SetupSteps.Profiling);
@@ -232,14 +249,29 @@ public class SetupSequenceTests
     }
 
     [Fact]
-    public async Task EnsureProfiling_alone_picks_up_new_databases()
+    public async Task Profile_buffer_of_the_right_size_is_kept_when_level_was_reset()
+    {
+        _mongo.Databases = ["shop"];
+        _mongo.ProfileSizes["shop"] = 16L * 1024 * 1024;
+        await Sequence().RunAsync(null, CancellationToken.None);
+        Assert.Empty(_mongo.Resized);
+        Assert.Equal([("shop", 2)], _mongo.ProfilingSet);
+    }
+
+    [Fact]
+    public async Task Sweep_picks_up_new_databases_and_reapplies_the_cache_size()
     {
         var seq = Sequence();
         await seq.RunAsync(null, CancellationToken.None);
         _mongo.Databases.Add("fresh");
-        var step = await seq.EnsureProfilingAsync(CancellationToken.None);
-        Assert.Equal(StepState.Done, step.State);
+        _mongo.CacheBytes = 1; // mongod restarted with its default
+
+        var steps = await seq.SweepAsync(CancellationToken.None);
+
+        Assert.Equal([SetupSteps.CacheSize, SetupSteps.Profiling], steps.Select(s => s.Name));
+        Assert.All(steps, s => Assert.Equal(StepState.Done, s.State));
         Assert.Contains(("fresh", 2), _mongo.ProfilingSet);
+        Assert.Equal([512L * 1024 * 1024], _mongo.CacheSet);
     }
 
     [Fact]
