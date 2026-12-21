@@ -14,4 +14,4 @@ services:
     environment:
       # From a container on the default network, mongod is reachable by service name.
       # Connect as a replica set member of "mongod"; directConnection avoids host-name discovery problems.
-      MONGODB_URI: mongodb://admin:devpassword@mongod:27017/?authSource=admin&directConnection=true
+      MONGODB_URI: mongodb://${LOCALATLAS_ADMIN_USER:-admin}:${LOCALATLAS_ADMIN_PASSWORD:-devpassword}@mongod:27017/?authSource=admin&directConnection=true

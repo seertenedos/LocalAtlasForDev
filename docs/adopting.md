@@ -39,6 +39,7 @@ docker compose up -d --build
 | MongoDB from your host | `mongodb://admin:devpassword@127.0.0.1:27017/?authSource=admin&directConnection=true` |
 | MongoDB from a container in your compose project | `mongodb://admin:devpassword@mongod:27017/?authSource=admin&directConnection=true` |
 
+The table shows defaults; the credentials and host port follow the settings below.
 Search indexes are managed in the UI (Search indexes page), or with the driver's `createSearchIndex`.
 
 ## Settings
