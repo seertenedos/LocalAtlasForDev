@@ -49,6 +49,8 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
+      - name: Adoption example is valid compose
+        run: docker compose -f docs/examples/compose.yml config --quiet
       - name: Build app image
         run: docker compose build
       - name: Start stack

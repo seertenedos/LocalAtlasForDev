@@ -1,0 +1,17 @@
+# Example: a project that uses LocalAtlasForDev as its database and search stack.
+# Copy the include block into your own compose file and fix the path.
+include:
+  - path: ../../compose.yml          # e.g. ./tools/LocalAtlasForDev/compose.yml in your repo
+
+services:
+  my-service:
+    image: alpine:3
+    command: ["sleep", "infinity"]
+    # Wait for MongoDB and Search before starting. The included service is named "mongod".
+    depends_on:
+      mongod:
+        condition: service_healthy
+    environment:
+      # From a container on the default network, mongod is reachable by service name.
+      # Connect as a replica set member of "mongod"; directConnection avoids host-name discovery problems.
+      MONGODB_URI: mongodb://${LOCALATLAS_ADMIN_USER:-admin}:${LOCALATLAS_ADMIN_PASSWORD:-devpassword}@mongod:27017/?authSource=admin&directConnection=true
