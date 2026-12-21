@@ -30,7 +30,7 @@ public class SlownessTests
     {
         var now = _clock.GetUtcNow();
         var database = _databaseUp
-            ? new DatabaseHealth(now, new MongodCounters(null, 1, 1, 1, 1, _cacheUsed, CacheMax, 0, 0), 0, null)
+            ? new DatabaseHealth(now, new MongodCounters(null, 1, 1, 1, 1, _cacheUsed, CacheMax, 0, 0, 0), 0, null)
             : new DatabaseHealth(now, null, null, "refused");
         return Slowness.Find(new SlownessReadings(
             now, database, new MetricsSnapshot(now, _search, DiskAssessment.Evaluate(_disk)), HeapMax,
@@ -69,6 +69,8 @@ public class SlownessTests
     {
         _databaseUp = false;
         _profilerError = "refused";
+        _search = MongotReadiness.NotServing;
+        Record(MetricNames.MongotLagMs, Times(12, 60_000));
         _disk = new DiskUsage(100, 18);
         _setup = [new(SetupSteps.Connect, StepState.Failed), new(SetupSteps.Users, StepState.Failed)];
         var problems = Find();
@@ -94,6 +96,7 @@ public class SlownessTests
     {
         _disk = new DiskUsage(100, 12);
         _search = MongotReadiness.NotServing;
+        Record(MetricNames.MongotLagMs, Times(12, 60_000));
         var problem = Assert.Single(Find());
         Assert.Equal(("The disk is too full for search", ProblemSeverity.Critical, "/#resources"), (problem.Title, problem.Severity, problem.Href));
         Assert.Contains("88% full", problem.Detail);
@@ -131,19 +134,24 @@ public class SlownessTests
         Assert.Equal(expected, Find().Any(p => p.Title == "The database cache is too small for the data in use"));
     }
 
+    // Six clients inserting flat out on a live server cost about 50 ms a second, which slowed nothing noticeably.
     [Fact]
-    public void The_cache_being_full_replaces_the_cache_being_small()
+    public void Operations_clearing_the_cache_replaces_the_cache_being_small()
     {
-        _cacheUsed = 960;
+        _cacheUsed = 810;
+        Record(MetricNames.MongodCacheStallMicrosPerSecond, Times(7, 50_000));
+        Assert.Empty(Find());
+
         Record(MetricNames.MongodCacheReadBytesPerSecond, Times(40, 50));
-        Record(MetricNames.MongodCacheUsedBytes, Times(7, 960));
+        Record(MetricNames.MongodCacheStallMicrosPerSecond, Times(7, 400_000));
         var problem = Assert.Single(Find());
-        Assert.Equal("The database cache is full", problem.Title);
+        Assert.Equal("Operations are held up clearing the database cache", problem.Title);
+        Assert.Contains("400 ms", problem.Detail);
         Assert.Contains("LOCALATLAS_CACHE_SIZE_MB", problem.Detail);
     }
 
     [Theory]
-    [InlineData(MetricNames.MongodQueued, 3, "Operations are waiting for each other")]
+    [InlineData(MetricNames.MongodQueued, 3, "Operations are queuing")]
     [InlineData(MetricNames.MongotLagMs, 12_000, "Search is behind the database")]
     public void A_figure_must_stay_bad_for_a_minute(string series, double bad, string title)
     {
@@ -184,8 +192,8 @@ public class SlownessTests
         _log.Add(ProfileFixtures.Find("""{"b":1}""", docs: 2000, returned: 10));
         _log.Add(ProfileFixtures.Find("""{"c":1}""", docs: 100, returned: 5));
         var problem = Assert.Single(Find());
-        Assert.Equal("A query reads all of shop.orders", problem.Title);
-        Assert.Equal("""find {"b":"?"} read 2,000 documents to return 10 in 1 run. 2 other queries also read a whole collection.""", problem.Detail);
+        Assert.Equal("A query scans shop.orders without an index", problem.Title);
+        Assert.Equal("""find {"b":"?"} read 2,000 documents to return 10 in 1 run. 2 other queries also scan a collection.""", problem.Detail);
         Assert.Equal("/index-advice", problem.Href);
     }
 
@@ -203,6 +211,14 @@ public class SlownessTests
         Assert.Single(Find());
 
         _clock.Advance(TimeSpan.FromMinutes(61));
+        Assert.Empty(Find());
+    }
+
+    [Fact]
+    public void A_scan_that_reads_little_more_than_it_returns_is_not_a_problem()
+    {
+        // Looking up one of five settings.
+        _log.Add(ProfileFixtures.Find("""{"key":"theme"}""", docs: 5, returned: 1));
         Assert.Empty(Find());
     }
 

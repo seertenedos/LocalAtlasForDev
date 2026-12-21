@@ -93,7 +93,7 @@ public sealed class MetricsCollector
         {
             batch[MetricNames.MongotHeapUsedBytes] = heap;
         }
-        if (SearchIndexMetrics.FromSamples(samples).Values.Max(i => i.ReplicationLagMs) is { } lag)
+        if (SearchIndexMetrics.FurthestBehindMs(samples) is { } lag)
         {
             batch[MetricNames.MongotLagMs] = lag;
         }

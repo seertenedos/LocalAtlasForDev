@@ -39,6 +39,19 @@ public static partial class SearchIndexMetrics
         return result;
     }
 
+    /// <summary>
+    /// The lag of the index furthest behind. An index being rebuilt has two generations, and the one that is up to
+    /// date still answers searches, so the smaller lag counts. mongot reports NaN until a first build is done.
+    /// </summary>
+    public static double? FurthestBehindMs(IEnumerable<MetricSample> samples)
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+        return samples
+            .Where(s => s.Name == LagMetric && s.Labels.ContainsKey(IndexIdLabel) && double.IsFinite(s.Value))
+            .GroupBy(s => s.Labels[IndexIdLabel], StringComparer.Ordinal)
+            .Max(g => (double?)g.Min(s => s.Value));
+    }
+
     private static double? Newest(IEnumerable<MetricSample> samples, string name) =>
         samples.Where(s => s.Name == name)
             .OrderByDescending(s => GenerationNumber(s))

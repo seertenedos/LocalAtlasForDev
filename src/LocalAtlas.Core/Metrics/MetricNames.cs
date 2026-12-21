@@ -21,5 +21,7 @@ public static class MetricNames
     public const string MongodCacheUsedBytes = "mongod:cache_used_bytes";
     /// <summary>Data brought into the cache from disk.</summary>
     public const string MongodCacheReadBytesPerSecond = "mongod:cache_read_bytes_per_second";
+    /// <summary>Time operations spent clearing cache space for themselves, in microseconds per second.</summary>
+    public const string MongodCacheStallMicrosPerSecond = "mongod:cache_stall_micros_per_second";
     public const string MongodQueued = "mongod:queued";
 }

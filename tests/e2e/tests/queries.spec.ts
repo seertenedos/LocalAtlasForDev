@@ -31,7 +31,7 @@ test('a collection scan shows on Slow queries and gets an index suggestion', asy
   await expect(page.getByText('customerId: 1, total: -1').first()).toBeVisible({ timeout: 30_000 });
 
   await page.goto('/');
-  const scan = page.locator('#why-slow li', { hasText: 'reads all of' });
+  const scan = page.locator('#why-slow li', { hasText: 'without an index' });
   await expect(scan).toBeVisible({ timeout: 30_000 });
   await scan.getByRole('link', { name: 'Index advice' }).click();
   await expect(page).toHaveURL(/index-advice$/);
