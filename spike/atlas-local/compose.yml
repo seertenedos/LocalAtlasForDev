@@ -1,0 +1,21 @@
+# Spike layout A: the single mongodb-atlas-local image (mongod + mongot in one container).
+name: localatlas-a
+services:
+  mongod:
+    image: mongodb/mongodb-atlas-local:${MONGODB_VERSION:-9.0.9}
+    hostname: mongod
+    environment:
+      MONGODB_INITDB_ROOT_USERNAME: ${LOCALATLAS_ADMIN_USER:-admin}
+      MONGODB_INITDB_ROOT_PASSWORD: ${LOCALATLAS_ADMIN_PASSWORD:-devpassword}
+      # Read by the JVM launcher itself; caps the bundled mongot heap.
+      JDK_JAVA_OPTIONS: ${MONGOT_JAVA_OPTIONS:--Xms512m -Xmx512m}
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - db:/data/db
+      - configdb:/data/configdb
+      - mongot:/data/mongot
+volumes:
+  db:
+  configdb:
+  mongot:

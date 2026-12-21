@@ -1,0 +1,28 @@
+name: compose-spike
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["spike/**", ".github/workflows/spike.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  spike:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [atlas-local, split]
+        # mongot will not build indexes when the disk is about 85% full, and hosted
+        # runners start near that, so space is freed first. See spike/README.md.
+        free_disk: [true]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free runner disk space
+        if: matrix.free_disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Probe ${{ matrix.variant }}
+        run: spike/check.sh ${{ matrix.variant }}
