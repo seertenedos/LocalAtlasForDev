@@ -29,6 +29,12 @@ test('a collection scan shows on Slow queries and gets an index suggestion', asy
 
   await page.goto('/index-advice');
   await expect(page.getByText('customerId: 1, total: -1').first()).toBeVisible({ timeout: 30_000 });
+
+  await page.goto('/');
+  const scan = page.locator('#why-slow li', { hasText: 'reads all of' });
+  await expect(scan).toBeVisible({ timeout: 30_000 });
+  await scan.getByRole('link', { name: 'Index advice' }).click();
+  await expect(page).toHaveURL(/index-advice$/);
 });
 
 test('traffic from the search engine and backup tools is hidden until asked for', async ({ page }) => {

@@ -8,10 +8,11 @@ namespace LocalAtlas.Core.Health;
 /// server does not report is null.
 /// </summary>
 /// <param name="Commands">Reads and writes run. Commands such as hello, ping and getMore are not counted.</param>
+/// <param name="CacheReadBytes">Data brought into the cache from disk.</param>
 /// <param name="Queued">Operations waiting for a lock right now.</param>
 public sealed record MongodCounters(
     TimeSpan? Uptime, long? Connections, long? Commands, long? DocsExamined, long? DocsReturned,
-    long? CacheUsedBytes, long? CacheMaxBytes, long? Queued)
+    long? CacheUsedBytes, long? CacheMaxBytes, long? CacheReadBytes, long? Queued)
 {
     private static readonly string[] CountedCommands =
         ["find", "aggregate", "count", "distinct", "insert", "update", "delete", "findAndModify"];
@@ -31,6 +32,7 @@ public sealed record MongodCounters(
             Get("metrics", "document", "returned"),
             memory.CacheUsedBytes,
             memory.CacheMaxBytes,
+            Get("wiredTiger", "cache", "bytes read into cache"),
             Get("globalLock", "currentQueue", "total"));
     }
 }

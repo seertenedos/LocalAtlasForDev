@@ -1,6 +1,7 @@
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
 using LocalAtlas.Core.Resources;
+using LocalAtlas.Core.Search;
 
 namespace LocalAtlas.Core.Metrics;
 
@@ -91,6 +92,10 @@ public sealed class MetricsCollector
         if (MongotResourceReader.FromSamples(samples).Memory.HeapUsedBytes is { } heap)
         {
             batch[MetricNames.MongotHeapUsedBytes] = heap;
+        }
+        if (SearchIndexMetrics.FromSamples(samples).Values.Max(i => i.ReplicationLagMs) is { } lag)
+        {
+            batch[MetricNames.MongotLagMs] = lag;
         }
         // Reported as a fraction of all the processors. Negative while the JVM has no reading yet.
         if (samples.FirstOrDefault(s => s.Name == "mongot_process_cpu_usage") is { Value: >= 0 and <= 1 } cpu)

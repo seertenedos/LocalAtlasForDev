@@ -39,6 +39,7 @@ public sealed class DatabaseHealthMonitor(IMongoAdmin mongo, IMetricHistory hist
         Add(MetricNames.MongodDocsReturnedPerSecond, Rate(MetricNames.MongodDocsReturnedPerSecond, counters.DocsReturned));
         Add(MetricNames.MongodConnections, counters.Connections);
         Add(MetricNames.MongodCacheUsedBytes, counters.CacheUsedBytes);
+        Add(MetricNames.MongodCacheReadBytesPerSecond, Rate(MetricNames.MongodCacheReadBytesPerSecond, counters.CacheReadBytes));
         Add(MetricNames.MongodQueued, counters.Queued);
         history.RecordBatch(batch);
         _latest = new DatabaseHealth(now, counters, commands, null);

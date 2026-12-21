@@ -1,6 +1,7 @@
 using LocalAtlas.Core.Metrics;
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
+using LocalAtlas.Core.Search;
 using Microsoft.Extensions.Time.Testing;
 
 namespace LocalAtlas.Core.Tests;
@@ -66,6 +67,22 @@ public class MetricsCollectorTests
         await c.CollectOnceAsync(default);
         Assert.Equal(120, Last(h, MetricNames.MongotHeapUsedBytes));
         Assert.Equal(25, Last(h, MetricNames.MongotCpuPercent));
+    }
+
+    [Fact]
+    public async Task Records_the_search_index_that_is_furthest_behind()
+    {
+        var (c, m, _, h, _) = Make();
+        await c.CollectOnceAsync(default);
+        Assert.Empty(h.Query(MetricNames.MongotLagMs, T0.AddYears(-1)));
+
+        m.Samples =
+        [
+            S(SearchIndexMetrics.LagMetric, 40, ("indexId_logString", "a")),
+            S(SearchIndexMetrics.LagMetric, 12_000, ("indexId_logString", "b")),
+        ];
+        await c.CollectOnceAsync(default);
+        Assert.Equal(12_000, Last(h, MetricNames.MongotLagMs));
     }
 
     [Fact]

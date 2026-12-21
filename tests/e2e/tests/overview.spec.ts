@@ -8,7 +8,7 @@ test('overview shows the state of the stack and live charts', async ({ page }) =
   await expect(page.locator('[data-card="Database"]')).toContainText('Running', { timeout: 60_000 });
   await expect(page.locator('[data-card="Search"]')).toContainText('Ready', { timeout: 60_000 });
   await expect(page.locator('[data-card="Disk"]')).toContainText('% used');
-  await expect(page.locator('[data-card="Needs attention"]')).toBeVisible();
+  await expect(page.locator('[data-card="Why is it slow?"]')).toBeVisible();
   // Figures read from a live mongod and mongot, under the names those versions really use.
   for (const series of ['mongod:commands_per_second', 'mongod:docs_examined_per_second', 'mongod:connections',
     'mongod:cache_used_bytes', 'mongod:queued', 'mongot:heap_used_bytes', 'mongot:cpu_percent']) {

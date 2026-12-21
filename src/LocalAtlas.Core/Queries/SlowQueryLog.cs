@@ -17,7 +17,7 @@ public sealed class SlowQueryLog(int maxShapes = 500)
         public QueryShape Shape { get; } = shape;
         public long Executions, DocsExamined, KeysExamined, Returned;
         public double TotalMillis, MaxMillis;
-        public bool CollectionScan, InMemorySort;
+        public bool CollectionScan, LatestRunScanned, InMemorySort;
         public List<string> Plans { get; } = [];
         public DateTimeOffset FirstSeen = DateTimeOffset.MaxValue, LastSeen = DateTimeOffset.MinValue;
         public List<QueryExample> Examples { get; } = [];
@@ -51,7 +51,12 @@ public sealed class SlowQueryLog(int maxShapes = 500)
             entry.Returned += op.Returned;
             entry.TotalMillis += op.Millis;
             entry.MaxMillis = Math.Max(entry.MaxMillis, op.Millis);
-            entry.CollectionScan |= op.PlanSummary?.Contains("COLLSCAN", StringComparison.Ordinal) ?? false;
+            if (op.PlanSummary is not null)
+            {
+                var scanned = op.PlanSummary.Contains("COLLSCAN", StringComparison.Ordinal);
+                entry.CollectionScan |= scanned;
+                if (op.Timestamp >= entry.LastSeen) entry.LatestRunScanned = scanned;
+            }
             entry.InMemorySort |= op.HasSortStage;
             if (op.PlanSummary is not null && !entry.Plans.Contains(op.PlanSummary) && entry.Plans.Count < 5)
                 entry.Plans.Add(op.PlanSummary);
@@ -90,6 +95,7 @@ public sealed class SlowQueryLog(int maxShapes = 500)
                 TotalMillis = e.TotalMillis,
                 MaxMillis = e.MaxMillis,
                 CollectionScan = e.CollectionScan,
+                LatestRunScanned = e.LatestRunScanned,
                 InMemorySort = e.InMemorySort,
                 PlanSummaries = e.Plans.ToList(),
                 FirstSeen = e.FirstSeen,
