@@ -1,0 +1,133 @@
+using LocalAtlas.Core.Models;
+using LocalAtlas.Core.Ports;
+using MongoDB.Bson;
+using MongoDB.Driver;
+using static LocalAtlas.Infrastructure.Mongo.MongoErrors;
+
+namespace LocalAtlas.Infrastructure.Mongo;
+
+/// <summary>IMongoAdmin over MongoDB.Driver. Thin on purpose: decisions live in Core.</summary>
+public sealed class MongoAdmin(IMongoClient client, MongoOptions options) : IMongoAdmin
+{
+    private const int NamespaceNotFound = 26;
+    private IMongoDatabase Admin => client.GetDatabase("admin");
+
+    private Task<BsonDocument> RunAsync(IMongoDatabase db, BsonDocument command, CancellationToken ct) =>
+        Guard(() => db.RunCommandAsync<BsonDocument>(command, cancellationToken: ct));
+
+    public Task PingAsync(CancellationToken ct) => RunAsync(Admin, new("ping", 1), ct);
+
+    public async Task<string> GetMongodVersionAsync(CancellationToken ct) =>
+        (await RunAsync(Admin, new("buildInfo", 1), ct))["version"].AsString;
+
+    // hello reports setName only once the replica set is initiated.
+    public async Task<bool> IsReplicaSetInitiatedAsync(CancellationToken ct) =>
+        (await RunAsync(Admin, new("hello", 1), ct)).Contains("setName");
+
+    public async Task<IReadOnlyList<string>> ListUsersAsync(CancellationToken ct) =>
+        (await RunAsync(Admin, new("usersInfo", 1), ct))["users"].AsBsonArray
+            .Select(u => u["user"].AsString).ToArray();
+
+    public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken ct) =>
+        Guard<IReadOnlyList<string>>(async () => await (await client.ListDatabaseNamesAsync(ct)).ToListAsync(ct));
+
+    public Task<IReadOnlyList<string>> ListCollectionsAsync(string database, CancellationToken ct) =>
+        Guard<IReadOnlyList<string>>(async () =>
+        {
+            var filter = new BsonDocument("type", "collection");
+            using var cursor = await client.GetDatabase(database)
+                .ListCollectionNamesAsync(new ListCollectionNamesOptions { Filter = filter }, ct);
+            return (await cursor.ToListAsync(ct)).Where(n => !n.StartsWith("system.", StringComparison.Ordinal)).Order().ToArray();
+        });
+
+    public async Task<ProfilingStatus> GetProfilingStatusAsync(string database, CancellationToken ct)
+    {
+        var r = await RunAsync(client.GetDatabase(database), new("profile", -1), ct);
+        return new ProfilingStatus(r["was"].ToInt32(), r["slowms"].ToInt32());
+    }
+
+    public Task SetProfilingAsync(string database, int level, int? slowMs, CancellationToken ct)
+    {
+        var command = new BsonDocument("profile", level);
+        if (slowMs is { } ms)
+        {
+            command["slowms"] = ms;
+        }
+        return RunAsync(client.GetDatabase(database), command, ct);
+    }
+
+    public async Task ResizeProfileCollectionAsync(string database, long bytes, CancellationToken ct)
+    {
+        var db = client.GetDatabase(database);
+        var previous = await GetProfilingStatusAsync(database, ct);
+        await SetProfilingAsync(database, 0, null, ct);
+        try
+        {
+            await Guard(async () =>
+            {
+                try
+                {
+                    await db.DropCollectionAsync("system.profile", ct);
+                }
+                catch (MongoCommandException e) when (e.Code == NamespaceNotFound)
+                {
+                }
+                await db.CreateCollectionAsync("system.profile", new CreateCollectionOptions { Capped = true, MaxSize = bytes }, ct);
+            });
+        }
+        finally
+        {
+            if (previous.Level != 0)
+            {
+                await SetProfilingAsync(database, previous.Level, null, ct);
+            }
+        }
+    }
+
+    public Task<IReadOnlyList<BsonDocument>> ReadProfileAsync(string database, DateTimeOffset? from, int limit, CancellationToken ct) =>
+        Guard<IReadOnlyList<BsonDocument>>(async () =>
+        {
+            var filter = new BsonDocument("appName", new BsonDocument("$ne", options.ApplicationName));
+            if (from is { } f)
+            {
+                filter["ts"] = new BsonDocument("$gte", f.UtcDateTime);
+            }
+            // A capped collection's natural order is insertion order, which is ts order.
+            return await client.GetDatabase(database).GetCollection<BsonDocument>("system.profile")
+                .Find(filter).Sort(new BsonDocument("$natural", 1)).Limit(limit).ToListAsync(ct);
+        });
+
+    public Task<BsonDocument> GetServerStatusAsync(CancellationToken ct) => RunAsync(Admin, new("serverStatus", 1), ct);
+
+    public Task<BsonDocument> GetDbStatsAsync(string database, CancellationToken ct) =>
+        RunAsync(client.GetDatabase(database), new("dbStats", 1), ct);
+
+    public Task<IReadOnlyList<BsonDocument>> ListIndexesAsync(string database, string collection, CancellationToken ct) =>
+        Guard<IReadOnlyList<BsonDocument>>(async () =>
+        {
+            using var cursor = await Collection(database, collection).Indexes.ListAsync(ct);
+            return await cursor.ToListAsync(ct);
+        });
+
+    public Task<IReadOnlyList<BsonDocument>> GetIndexStatsAsync(string database, string collection, CancellationToken ct) =>
+        Guard<IReadOnlyList<BsonDocument>>(async () =>
+        {
+            var pipeline = PipelineDefinition<BsonDocument, BsonDocument>.Create(new BsonDocument("$indexStats", new BsonDocument()));
+            using var cursor = await Collection(database, collection).AggregateAsync(pipeline, cancellationToken: ct);
+            return await cursor.ToListAsync(ct);
+        });
+
+    public Task<IReadOnlyList<BsonDocument>> GetQueryStatsAsync(CancellationToken ct) =>
+        Guard<IReadOnlyList<BsonDocument>>(async () =>
+        {
+            var pipeline = PipelineDefinition<NoPipelineInput, BsonDocument>.Create(new BsonDocument("$queryStats", new BsonDocument()));
+            using var cursor = await Admin.AggregateAsync(pipeline, cancellationToken: ct);
+            return await cursor.ToListAsync(ct);
+        });
+
+    public Task SetCacheSizeAsync(long bytes, CancellationToken ct) =>
+        RunAsync(Admin, new BsonDocument { ["setParameter"] = 1, ["wiredTigerEngineRuntimeConfig"] = $"cache_size={bytes}" }, ct);
+
+    private IMongoCollection<BsonDocument> Collection(string database, string collection) =>
+        client.GetDatabase(database).GetCollection<BsonDocument>(collection);
+}

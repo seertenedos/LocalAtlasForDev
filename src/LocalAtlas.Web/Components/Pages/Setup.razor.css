@@ -1,0 +1,28 @@
+.intro { max-width: 48rem; }
+
+.summary dl { display: grid; grid-template-columns: max-content auto; gap: 0.25rem 1rem; }
+.summary dt { font-weight: 600; }
+.summary dd { margin: 0; }
+
+.status { font-weight: 600; }
+.status.done { color: #1a7f37; }
+.status.failed { color: #b32121; }
+.warning { background: #fff4ce; border-left: 4px solid #bf8700; padding: 0.5rem 0.75rem; }
+
+.steps { list-style: none; padding: 0; max-width: 56rem; }
+.step {
+    display: grid;
+    grid-template-columns: 1.5rem 1fr max-content;
+    gap: 0.25rem 0.75rem;
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid #ddd;
+}
+.step .icon { font-weight: 700; }
+.step .state { font-size: 0.9em; color: #555; }
+.step .detail, .step .error { grid-column: 2 / 4; }
+.step .detail { color: #555; }
+.step .error { white-space: pre-wrap; margin: 0; padding: 0.5rem; background: #fbeaea; color: #6e1111; font-size: 0.85em; }
+.step.done .icon { color: #1a7f37; }
+.step.failed .icon { color: #b32121; }
+.step.running .icon { color: #0969da; }
+.step.pending { color: #777; }

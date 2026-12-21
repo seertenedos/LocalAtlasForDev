@@ -1,5 +1,6 @@
 # LocalAtlasForDev: MongoDB 9 with Search (mongot) in one container, plus the oversight app.
-# Layout chosen from the compose spike; see spike/README.md.
+# Layout chosen from the compose spike; see spike/README.md. Settings and pinned versions come from
+# .env (copy .env.example); every value has a default here so a bare `docker compose up` works.
 name: localatlas
 services:
   mongod:
@@ -13,14 +14,16 @@ services:
       retries: 60
       start_period: 20s
     environment:
+      # Read once, when the db volume is empty: the image creates the replica set, keyfile, this
+      # user and mongotUser from them. Changing them later needs `docker compose down -v`.
       MONGODB_INITDB_ROOT_USERNAME: ${LOCALATLAS_ADMIN_USER:-admin}
       MONGODB_INITDB_ROOT_PASSWORD: ${LOCALATLAS_ADMIN_PASSWORD:-devpassword}
       # Read by the JVM launcher itself; caps the bundled mongot heap.
       JDK_JAVA_OPTIONS: ${MONGOT_JAVA_OPTIONS:--Xms512m -Xmx512m}
     ports:
       # Loopback only. The app UI is published here too because the app shares this network.
-      - "127.0.0.1:27017:27017"
-      - "127.0.0.1:5080:5080"
+      - "127.0.0.1:${LOCALATLAS_MONGO_PORT:-27017}:27017"
+      - "127.0.0.1:${LOCALATLAS_APP_PORT:-5080}:5080"
     volumes:
       - db:/data/db
       - configdb:/data/configdb
@@ -41,6 +44,10 @@ services:
       LocalAtlas__Mongo__Host: localhost
       LocalAtlas__Mongo__User: ${LOCALATLAS_ADMIN_USER:-admin}
       LocalAtlas__Mongo__Password: ${LOCALATLAS_ADMIN_PASSWORD:-devpassword}
+      LocalAtlas__Setup__AdminUser: ${LOCALATLAS_ADMIN_USER:-admin}
+      # atlas-local takes no mongod startup flags, so the app applies these at runtime on every start.
+      LocalAtlas__Setup__CacheSizeMb: ${LOCALATLAS_CACHE_SIZE_MB:-512}
+      LocalAtlas__Setup__ProfileSizeMb: ${LOCALATLAS_PROFILE_SIZE_MB:-16}
     restart: unless-stopped
 
 volumes:

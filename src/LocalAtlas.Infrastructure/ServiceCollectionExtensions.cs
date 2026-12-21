@@ -1,5 +1,6 @@
 using LocalAtlas.Core.Metrics;
 using LocalAtlas.Core.Ports;
+using LocalAtlas.Core.Setup;
 using LocalAtlas.Infrastructure.Mongo;
 using LocalAtlas.Infrastructure.Mongot;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,7 +13,7 @@ public static class ServiceCollectionExtensions
 {
     /// <summary>Registers the adapters. Options default to the compose stack's values when not given.</summary>
     public static IServiceCollection AddLocalAtlasInfrastructure(
-        this IServiceCollection services, MongotOptions? mongot = null, MongoOptions? mongo = null)
+        this IServiceCollection services, MongotOptions? mongot = null, MongoOptions? mongo = null, SetupOptions? setup = null)
     {
         services.AddSingleton(mongot ?? new MongotOptions());
         services.AddHttpClient<IMongotClient, MongotHttpClient>()
@@ -21,6 +22,12 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(mongo ?? new MongoOptions());
         // One client for the app's lifetime, as the driver recommends. Creating it does not connect.
         services.TryAddSingleton<IMongoClient>(sp => new MongoClient(sp.GetRequiredService<MongoOptions>().ToClientSettings()));
+
+        services.AddSingleton<IMongoAdmin, MongoAdmin>();
+        services.AddSingleton(setup ?? new SetupOptions());
+        services.AddSingleton<ISearchProbe, MongoSearchProbe>();
+        services.AddSingleton<SetupSequence>();
+        services.AddSingleton<SetupState>();
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IMetricHistory>(sp =>

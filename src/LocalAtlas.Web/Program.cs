@@ -1,9 +1,11 @@
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
+using LocalAtlas.Core.Setup;
 using LocalAtlas.Infrastructure;
 using LocalAtlas.Infrastructure.Mongo;
 using LocalAtlas.Infrastructure.Mongot;
 using LocalAtlas.Web.Components;
+using LocalAtlas.Web.Setup;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,7 +13,9 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddLocalAtlasInfrastructure(
     builder.Configuration.GetSection("LocalAtlas:Mongot").Get<MongotOptions>(),
-    builder.Configuration.GetSection(MongoOptions.SectionName).Get<MongoOptions>());
+    builder.Configuration.GetSection(MongoOptions.SectionName).Get<MongoOptions>(),
+    builder.Configuration.GetSection(SetupOptions.SectionName).Get<SetupOptions>());
+builder.Services.AddHostedService<SetupRunner>();
 
 var app = builder.Build();
 
@@ -31,6 +35,20 @@ app.MapGet("/healthz/mongot", async (IMongotClient mongot, CancellationToken ct)
     return readiness == MongotReadiness.Ready
         ? Results.Ok(readiness.ToString())
         : Results.Text(readiness.ToString(), statusCode: StatusCodes.Status503ServiceUnavailable);
+});
+// 200 once every setup step has passed, 503 with the steps until then. Used by the compose check in CI.
+app.MapGet("/healthz/setup", (SetupState state) =>
+{
+    var report = state.LastReport;
+    var body = new
+    {
+        allDone = report?.AllDone ?? false,
+        finishedAt = report?.FinishedAt,
+        mongod = report?.Versions?.Mongod,
+        compatibilityWarning = report?.CompatibilityWarning,
+        steps = state.Steps.Select(s => new { s.Name, State = s.State.ToString(), s.Detail, s.Error }),
+    };
+    return Results.Json(body, statusCode: report?.AllDone == true ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
 });
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

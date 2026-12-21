@@ -11,8 +11,8 @@ concurrency:
 env:
   DOTNET_NOLOGO: "1"
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
-  # Skeleton value: Core is mostly data records so far. Raise it as logic lands in later packages.
-  CORE_COVERAGE_MIN: "85"
+  # The design's target for Core, the project that holds every decision.
+  CORE_COVERAGE_MIN: "90"
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -36,6 +36,26 @@ jobs:
           name: test-results
           path: TestResults
           retention-days: 7
+
+  # Adapter tests against the same atlas-local image compose pins (Testcontainers).
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      # Free disk before installing .NET: mongot will not build indexes when the disk is about 85% full.
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Integration tests
+        env:
+          LOCALATLAS_INTEGRATION: "1"
+        run: dotnet test tests/LocalAtlas.Infrastructure.Tests -c Release --logger "console;verbosity=normal"
 
   compose:
     runs-on: ubuntu-latest
@@ -72,6 +92,34 @@ jobs:
             sleep 3
           done
           echo "mongot never became ready: ${out:-no response}"; exit 1
+      - name: Every setup step passes
+        run: |
+          for i in $(seq 1 100); do
+            if out=$(curl -fsS http://127.0.0.1:5080/healthz/setup 2>&1); then echo "$out"; exit 0; fi
+            sleep 3
+          done
+          echo "setup did not pass:"; curl -sS http://127.0.0.1:5080/healthz/setup; exit 1
+      - name: Runtime settings applied
+        run: |
+          q() { docker compose exec -T mongod mongosh --quiet -u admin -p devpassword --authenticationDatabase admin --eval "$1"; }
+          cache=$(q 'db.serverStatus().wiredTiger.cache["maximum bytes configured"]')
+          echo "cache bytes: $cache"; [ "$cache" = "536870912" ]
+          q 'db.getSiblingDB("ci_newdb").c.insertOne({a:1})'
+          for i in $(seq 1 20); do
+            level=$(q 'db.getSiblingDB("ci_newdb").getProfilingStatus().was')
+            [ "$level" = "2" ] && { echo "profiling picked up a new database"; exit 0; }
+            sleep 3
+          done
+          echo "profiling level on new database: $level"; exit 1
+      - name: Setup page renders
+        run: curl -fsS http://127.0.0.1:5080/setup | grep -q "Setup"
+      # Records facts the design still lists as unverified. Informational only.
+      - name: Diagnostics (mongot heap and version)
+        if: always()
+        run: |
+          docker compose exec -T mongod sh -c 'ps -eo args | grep -i [j]ava | head -3' || true
+          docker compose exec -T mongod sh -c 'curl -s localhost:9946/metrics 2>/dev/null || wget -qO- localhost:9946/metrics' \
+            | grep -E "^jvm_memory_max_bytes|^jvm_memory_(used|committed)_bytes\{area=\"heap|version|build_info" | head -20 || true
       - name: Home page renders
         run: curl -fsS http://127.0.0.1:5080/ | grep -q LocalAtlas
       - name: Logs
