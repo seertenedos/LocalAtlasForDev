@@ -20,9 +20,12 @@ jobs:
           dotnet-version: 11.0.x
       - run: dotnet build LocalAtlas.slnx -c Release
       - name: Unit tests
-        run: dotnet test LocalAtlas.slnx -c Release --no-build --results-directory TestResults -s coverage.runsettings
+        run: dotnet test LocalAtlas.slnx -c Release --no-build
+      # Gate on the Core test project alone so there is exactly one report; Core is pure logic.
       - name: Core coverage gate
-        run: scripts/check-coverage.sh "$(find TestResults -name coverage.cobertura.xml -path '*' | head -1)" "$CORE_COVERAGE_MIN"
+        run: |
+          dotnet test tests/LocalAtlas.Core.Tests -c Release --no-build -s coverage.runsettings --results-directory TestResults
+          scripts/check-coverage.sh "$(find TestResults -name coverage.cobertura.xml)" "$CORE_COVERAGE_MIN"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
