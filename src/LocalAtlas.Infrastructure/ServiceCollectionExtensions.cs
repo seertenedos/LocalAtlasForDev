@@ -1,21 +1,29 @@
 using LocalAtlas.Core.Metrics;
 using LocalAtlas.Core.Ports;
 using LocalAtlas.Infrastructure.Metrics;
+using LocalAtlas.Infrastructure.Mongo;
 using LocalAtlas.Infrastructure.Mongot;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using MongoDB.Driver;
 
 namespace LocalAtlas.Infrastructure;
 
 public static class ServiceCollectionExtensions
 {
-    /// <summary>Registers adapters that exist so far. Mongo adapters arrive with the setup package.</summary>
-    public static IServiceCollection AddLocalAtlasInfrastructure(this IServiceCollection services, MongotOptions? mongot = null,
+    /// <summary>Registers the adapters. Options default to the compose stack's values when not given.</summary>
+    public static IServiceCollection AddLocalAtlasInfrastructure(
+        this IServiceCollection services, MongotOptions? mongot = null, MongoOptions? mongo = null,
         MetricsOptions? metrics = null)
     {
         services.AddSingleton(mongot ?? new MongotOptions());
         services.AddHttpClient<IMongotClient, MongotHttpClient>()
             .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(5));
+
+        services.AddSingleton(mongo ?? new MongoOptions());
+        // One client for the app's lifetime, as the driver recommends. Creating it does not connect.
+        services.TryAddSingleton<IMongoClient>(sp => new MongoClient(sp.GetRequiredService<MongoOptions>().ToClientSettings()));
+
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IMetricHistory>(sp =>
             new InMemoryMetricHistory(TimeSpan.FromHours(6), sp.GetRequiredService<TimeProvider>()));

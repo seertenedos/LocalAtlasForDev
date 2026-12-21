@@ -2,6 +2,7 @@ using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
 using LocalAtlas.Infrastructure;
 using LocalAtlas.Infrastructure.Metrics;
+using LocalAtlas.Infrastructure.Mongo;
 using LocalAtlas.Infrastructure.Mongot;
 using LocalAtlas.Web.Components;
 
@@ -11,6 +12,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddLocalAtlasInfrastructure(
     builder.Configuration.GetSection("LocalAtlas:Mongot").Get<MongotOptions>(),
+    builder.Configuration.GetSection(MongoOptions.SectionName).Get<MongoOptions>(),
     builder.Configuration.GetSection("LocalAtlas:Metrics").Get<MetricsOptions>());
 
 var app = builder.Build();

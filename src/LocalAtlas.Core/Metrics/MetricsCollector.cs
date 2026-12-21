@@ -37,24 +37,28 @@ public sealed class MetricsCollector
     {
         var now = _clock.GetUtcNow();
         var readiness = await _mongot.GetReadinessAsync(ct);
-        _history.Record(MetricNames.MongotReady, readiness == MongotReadiness.Ready ? 1 : 0);
+        var batch = new Dictionary<string, double>
+        {
+            [MetricNames.MongotReady] = readiness == MongotReadiness.Ready ? 1 : 0
+        };
 
         DiskAssessmentResult? assessment = null;
         if (await _disk.ReadAsync(ct) is { } usage)
         {
-            _history.Record(MetricNames.DiskFreeBytes, usage.FreeBytes);
-            _history.Record(MetricNames.DiskUsedPercent, usage.UsedPercent);
+            batch[MetricNames.DiskFreeBytes] = usage.FreeBytes;
+            batch[MetricNames.DiskUsedPercent] = usage.UsedPercent;
             assessment = DiskAssessment.Evaluate(usage);
         }
 
         if (readiness != MongotReadiness.Unreachable)
         {
-            await RecordMongotMetricsAsync(now, ct);
+            await AddMongotMetricsAsync(batch, now, ct);
         }
+        _history.RecordBatch(batch);
         _latest = new MetricsSnapshot(now, readiness, assessment);
     }
 
-    private async Task RecordMongotMetricsAsync(DateTimeOffset now, CancellationToken ct)
+    private async Task AddMongotMetricsAsync(Dictionary<string, double> batch, DateTimeOffset now, CancellationToken ct)
     {
         IReadOnlyList<MetricSample> samples;
         try
@@ -87,12 +91,12 @@ public sealed class MetricsCollector
             {
                 if (_rates.Observe(key, now, sample.Value) is { } rate)
                 {
-                    _history.Record(key + "/s", rate);
+                    batch[key + "/s"] = rate;
                 }
             }
             else
             {
-                _history.Record(key, sample.Value);
+                batch[key] = sample.Value;
             }
         }
     }
