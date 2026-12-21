@@ -1,16 +1,19 @@
 import { expect, test } from '@playwright/test';
-import { mongosh } from './stack';
+import { withMongo } from './stack';
 
 const db = 'e2e_ui';
 const coll = 'articles';
 const name = 'e2e_default';
 
-test.beforeAll(() => {
-  mongosh(`const d = db.getSiblingDB('${db}'); d.${coll}.drop(); d.${coll}.insertMany([{ title: 'hello atlas search' }, { title: 'something else' }]);`);
+test.beforeAll(async () => {
+  await withMongo(async (c) => {
+    await c.db(db).collection(coll).drop().catch(() => {});
+    await c.db(db).collection(coll).insertMany([{ title: 'hello atlas search' }, { title: 'something else' }]);
+  });
 });
 
-test.afterAll(() => {
-  mongosh(`db.getSiblingDB('${db}').dropDatabase()`);
+test.afterAll(async () => {
+  await withMongo((c) => c.db(db).dropDatabase());
 });
 
 test('create, wait for READY, edit and delete a search index', async ({ page }) => {
@@ -33,9 +36,9 @@ test('create, wait for READY, edit and delete a search index', async ({ page }) 
   await expect(row).toContainText('Yes');
 
   // The index really answers $search.
-  const hits = mongosh(
-    `JSON.stringify(db.getSiblingDB('${db}').${coll}.aggregate([{ $search: { index: '${name}', text: { query: 'hello', path: 'title' } } }]).toArray().length)`);
-  expect(hits).toBe('1');
+  const hits = await withMongo((c) =>
+    c.db(db).collection(coll).aggregate([{ $search: { index: name, text: { query: 'hello', path: 'title' } } }]).toArray());
+  expect(hits).toHaveLength(1);
 
   // Edit: an invalid definition is refused in the editor, a valid one is saved.
   await row.locator('[data-action="edit"]').click();

@@ -125,7 +125,9 @@ jobs:
           echo "--- container env, and the environment of the mongot java process itself"
           docker compose exec -T mongod sh -c 'env | grep -i JAVA' || true
           for pid in $(pgrep -f MongotCommunity); do
-            echo "pid $pid:"; sudo tr '\0' '\n' < /proc/$pid/environ | grep -iE 'JAVA|JDK' || echo "  no JAVA/JDK variables in the process environment"
+            echo "pid $pid, parent chain:"; p=$pid
+            for _ in 1 2 3 4; do p=$(ps -o ppid= -p "$p" | tr -d ' '); [ -n "$p" ] && [ "$p" != 1 ] && ps -o pid=,args= -p "$p" | cut -c1-300; done
+            sudo tr '\0' '\n' < /proc/$pid/environ | grep -iE 'JAVA|JDK' || echo "  no JAVA/JDK variables in the process environment"
           done
           echo "--- mongot metrics"
           mongod_id=$(docker compose ps -q mongod)
@@ -169,25 +171,14 @@ jobs:
           [ "${seen:-}" = ok ] || { echo "the query never appeared on Slow queries"; exit 1; }
           curl -fsS http://127.0.0.1:5080/slow-queries | grep -q 'Collection scan'
           curl -fsS http://127.0.0.1:5080/index-advice | grep -q 'customerId: 1, total: -1'
-      # Playwright drives every page in a real browser against this same stack.
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: tests/e2e/package-lock.json
-      - name: Install Playwright
-        working-directory: tests/e2e
-        env:
-          # The runner image is newer than Playwright knows about.
-          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu-24.04-x64
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
+      # Playwright drives every page in a real browser against this same stack. It runs in Playwright's own
+      # image (the runner's OS is newer than Playwright supports) on the host network, so 127.0.0.1:5080
+      # and :27017 are the published ports.
       - name: End-to-end tests (Playwright)
-        working-directory: tests/e2e
-        env:
-          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu-24.04-x64
-        run: npx playwright test --trace off
+        run: |
+          docker run --rm --network host --ipc host -v "$PWD/tests/e2e:/work" -w /work \
+            mcr.microsoft.com/playwright:v1.55.0-noble \
+            sh -c 'npm ci --no-audit --no-fund && npx playwright test --trace off'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

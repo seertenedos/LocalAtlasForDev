@@ -1,19 +1,20 @@
 import { expect, test } from '@playwright/test';
-import { mongosh } from './stack';
+import { withMongo } from './stack';
 
 const db = 'e2e_queries';
 
-test.beforeAll(() => {
-  mongosh(`
-    const d = db.getSiblingDB('${db}');
-    d.orders.drop();
-    d.orders.insertMany(Array.from({ length: 500 }, (_, i) => ({ customerId: i % 25, total: i })));
-    d.setProfilingLevel(2);
-    d.orders.find({ customerId: 7 }).sort({ total: -1 }).toArray();`);
+test.beforeAll(async () => {
+  await withMongo(async (c) => {
+    const d = c.db(db);
+    await d.collection('orders').drop().catch(() => {});
+    await d.collection('orders').insertMany(Array.from({ length: 500 }, (_, i) => ({ customerId: i % 25, total: i })));
+    await d.command({ profile: 2 });
+    await d.collection('orders').find({ customerId: 7 }).sort({ total: -1 }).toArray();
+  });
 });
 
-test.afterAll(() => {
-  mongosh(`db.getSiblingDB('${db}').dropDatabase()`);
+test.afterAll(async () => {
+  await withMongo((c) => c.db(db).dropDatabase());
 });
 
 test('a collection scan shows on Slow queries and gets an index suggestion', async ({ page }) => {
