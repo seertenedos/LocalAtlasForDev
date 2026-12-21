@@ -1,6 +1,173 @@
 @page "/index-advice"
+@rendermode InteractiveServer
+@using LocalAtlas.Core.Indexes
+@using LocalAtlas.Core.Ports
+@using LocalAtlas.Core.Queries
+@using LocalAtlas.Web.Queries
+@inject SlowQueryMonitor Monitor
+@inject IMongoAdmin Admin
+@inject TimeProvider Time
 
 <PageTitle>Index advice · LocalAtlas</PageTitle>
 
 <h1>Index advice</h1>
-<p>Coming in a later change: missing and unused index suggestions.</p>
+<p class="lead">
+    Suggested indexes for the wasteful queries on <a href="/slow-queries">Slow queries</a>, and indexes that may not be earning their keep.
+    Each one is a suggestion worked out from the query's shape. Check it with explain before relying on it.
+</p>
+
+<p class="toolbar"><button type="button" @onclick="LoadAsync">Refresh</button></p>
+
+@if (_error is not null)
+{
+    <p class="notice error">The indexes could not be read: @_error</p>
+}
+else if (_report is null)
+{
+    <p class="muted">Loading.</p>
+}
+else
+{
+    <h2>Suggested indexes</h2>
+    @if (_report.Suggestions.Count == 0)
+    {
+        <p class="muted">No index suggestions. No profiled query scans a collection, sorts in memory or reads far more than it returns.</p>
+    }
+    @foreach (var s in _report.Suggestions)
+    {
+        <section class="card">
+            <h3><code>@Display.Keys(s.Keys)</code> on @s.Database.@s.Collection</h3>
+            <p>Suggestion from @s.Why. Equality fields come first, then sort fields, then range fields.</p>
+            @if (s.Note is not null) { <p class="muted">@s.Note</p> }
+            <pre>@s.CreateCommand</pre>
+            <p class="muted">Queries it came from:</p>
+            <ul>
+                @foreach (var q in s.Queries)
+                {
+                    <li>
+                        <code>@q.Shape.Summary</code>
+                        <span class="muted">
+                            @Display.Number(q.Executions) runs, examined @Display.Ratio(q.ExaminedPerReturned) per returned
+                            @if (q.CollectionScan) { <span class="flag bad">Collection scan</span> }
+                            @if (q.InMemorySort) { <span class="flag bad">In-memory sort</span> }
+                        </span>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    @if (_report.AlreadyCovered.Count > 0)
+    {
+        <h2>An index already fits</h2>
+        <p class="muted">
+            These queries looked wasteful, but an existing index has the right fields. The index may have been created after the
+            queries ran. Clear the list on Slow queries and run them again. If they return, check the query with explain.
+        </p>
+        <ul>
+            @foreach (var c in _report.AlreadyCovered)
+            {
+                <li><code>@c.Query.Shape.Summary</code> on @c.Query.Shape.Database.@c.Query.Shape.Collection: index <code>@c.IndexName</code></li>
+            }
+        </ul>
+    }
+
+    @if (_report.Declined.Count > 0)
+    {
+        <h2>No suggestion for these</h2>
+        <p class="muted">These queries look wasteful, but their shape is one where a simple rule gives wrong answers, so nothing is suggested.</p>
+        <table class="data">
+            <thead><tr><th>Query shape</th><th>Why there is no suggestion</th></tr></thead>
+            <tbody>
+                @foreach (var d in _report.Declined)
+                {
+                    <tr>
+                        <td><code>@d.Query.Shape.Summary</code><div class="muted">@d.Query.Shape.Database.@d.Query.Shape.Collection</div></td>
+                        <td>@d.Reason</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <h2>Unused indexes</h2>
+    @if (_report.Unused.Count == 0)
+    {
+        <p class="muted">No unused indexes.</p>
+    }
+    else
+    {
+        <p class="muted">
+            No query has used these since the server started counting. The count restarts when the database restarts, and when an
+            index is rebuilt, hidden or unhidden. Your development traffic may not run every query production does, so treat this
+            as a prompt to check, not a reason to drop.
+        </p>
+        <table class="data">
+            <thead><tr><th>Index</th><th>Collection</th><th>Counting since</th><th>Note</th></tr></thead>
+            <tbody>
+                @foreach (var u in _report.Unused)
+                {
+                    <tr>
+                        <td><code>@u.Index.Name</code> <span class="muted">@Display.Keys(u.Index.Keys)</span></td>
+                        <td>@u.Database.@u.Collection</td>
+                        <td>
+                            @if (u.Index.Since is { } since)
+                            {
+                                <span>@Display.Time(since) (@Display.Duration(u.TrackedFor ?? TimeSpan.Zero))</span>
+                            }
+                        </td>
+                        <td>@u.Caution @(u.Index.Hidden ? "Hidden from the query planner." : "")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <h2>Redundant indexes</h2>
+    @if (_report.Redundant.Count == 0)
+    {
+        <p class="muted">No redundant indexes.</p>
+    }
+    else
+    {
+        <p class="muted">
+            Each of these has the same leading fields as a longer index, which can answer the same queries. Two cautions: if the
+            longer index includes an array field it is slower for queries on the leading fields alone, and code that names the
+            shorter index in a hint breaks when it is dropped.
+        </p>
+        <table class="data">
+            <thead><tr><th>Index</th><th>Collection</th><th>Covered by</th></tr></thead>
+            <tbody>
+                @foreach (var r in _report.Redundant)
+                {
+                    <tr>
+                        <td><code>@r.Index.Name</code> <span class="muted">@Display.Keys(r.Index.Keys)</span></td>
+                        <td>@r.Database.@r.Collection</td>
+                        <td><code>@r.CoveredBy.Name</code> <span class="muted">@Display.Keys(r.CoveredBy.Keys)</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private IndexAdviceReport? _report;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var collections = await IndexCatalogReader.ReadAsync(Admin, CancellationToken.None);
+            _report = IndexAdviceReport.Build(Monitor.Snapshot(), collections, Time.GetUtcNow());
+            _error = null;
+        }
+        catch (MongoAdminException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

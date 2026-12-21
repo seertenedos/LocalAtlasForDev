@@ -1,12 +1,14 @@
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
 using LocalAtlas.Core.Setup;
+using LocalAtlas.Core.Queries;
 using LocalAtlas.Infrastructure;
 using LocalAtlas.Infrastructure.Metrics;
 using LocalAtlas.Infrastructure.Mongo;
 using LocalAtlas.Infrastructure.Mongot;
 using LocalAtlas.Web.Components;
 using LocalAtlas.Web.Setup;
+using LocalAtlas.Web.Queries;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,6 +20,12 @@ builder.Services.AddLocalAtlasInfrastructure(
     builder.Configuration.GetSection("LocalAtlas:Metrics").Get<MetricsOptions>(),
     builder.Configuration.GetSection(SetupOptions.SectionName).Get<SetupOptions>());
 builder.Services.AddHostedService<SetupRunner>();
+
+// Slow queries: one in-memory log for the app, filled from the profiler by a background poller.
+builder.Services.AddSingleton<SlowQueryLog>();
+builder.Services.AddSingleton(sp => new SlowQueryMonitor(
+    sp.GetRequiredService<IMongoAdmin>(), sp.GetRequiredService<SlowQueryLog>(), sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddHostedService<SlowQueryPoller>();
 
 var app = builder.Build();
 

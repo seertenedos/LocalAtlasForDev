@@ -18,6 +18,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- One fake of the admin port, shared with the Core tests. -->
+    <Compile Include="..\LocalAtlas.Core.Tests\FakeMongoAdmin.cs" Link="FakeMongoAdmin.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 
