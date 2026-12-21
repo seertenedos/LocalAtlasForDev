@@ -1,6 +1,6 @@
 namespace LocalAtlas.Core.Indexes;
 
-/// <summary>An index no query has used since the server started counting.</summary>
+/// <summary>An index no query has used since the server started counting. Hidden ones are reported apart.</summary>
 /// <param name="TrackedFor">How long the server has been counting. Short periods prove little.</param>
 /// <param name="Caution">Set when the index does a job besides speeding up queries, so dropping it changes behaviour.</param>
 public sealed record UnusedIndex(string Database, string Collection, IndexInfo Index, TimeSpan? TrackedFor, string? Caution);
@@ -15,7 +15,7 @@ public static class IndexUsageAnalyzer
     public static IReadOnlyList<UnusedIndex> FindUnused(IReadOnlyList<CollectionIndexes> collections, DateTimeOffset now) =>
         (from collection in collections
          from index in collection.Indexes
-         where index.Name != "_id_" && index.Ops == 0
+         where index.Name != "_id_" && index.Ops == 0 && !index.Hidden
          select new UnusedIndex(
              collection.Database, collection.Collection, index,
              index.Since is { } since ? now - since : null,
@@ -23,12 +23,15 @@ public static class IndexUsageAnalyzer
 
     private static string? Caution(CollectionIndexes collection, IndexInfo index)
     {
-        var job = index.Unique ? "This is a unique index. It stops duplicate values even when no query reads it."
-            : index.TtlSeconds is not null ? "This is a TTL index. It makes documents expire even when no query reads it."
-            : null;
-        var cautions = new[] { job, KeepOne(collection, index) }.OfType<string>().ToList();
+        var cautions = new[] { OtherJob(index), KeepOne(collection, index) }.OfType<string>().ToList();
         return cautions.Count == 0 ? null : string.Join(" ", cautions);
     }
+
+    /// <summary>What the index does besides speeding up queries. Hiding it does not stop this, dropping it does.</summary>
+    internal static string? OtherJob(IndexInfo index) =>
+        index.Unique ? "This is a unique index. It stops duplicate values even when no query reads it."
+        : index.TtlSeconds is not null ? "This is a TTL index. It makes documents expire even when no query reads it."
+        : null;
 
     public static IReadOnlyList<RedundantIndex> FindRedundant(IReadOnlyList<CollectionIndexes> collections)
     {

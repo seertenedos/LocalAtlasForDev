@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using LocalAtlas.Core.Indexes;
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
 using LocalAtlas.Core.Setup;
@@ -38,6 +39,7 @@ builder.Services.AddHostedService<SlowQueryPoller>();
 // The CI check reads the profiler itself: it covers one test run, and it must notice lost entries.
 builder.Services.AddSingleton<QueryCheckSession>();
 builder.Services.AddHostedService<QueryCheckPoller>();
+builder.Services.AddSingleton<IndexChanger>();
 
 var app = builder.Build();
 

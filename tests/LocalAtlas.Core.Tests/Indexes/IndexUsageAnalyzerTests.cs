@@ -32,6 +32,12 @@ public class IndexUsageAnalyzerTests
     }
 
     [Fact]
+    public void A_hidden_index_is_not_reported_because_nothing_can_use_it()
+    {
+        Assert.Empty(IndexUsageAnalyzer.FindUnused(Orders(Used(Ix.Index("status_1", "status") with { Hidden = true }, 0)), Now));
+    }
+
+    [Fact]
     public void The_id_index_is_never_reported()
     {
         Assert.Empty(IndexUsageAnalyzer.FindUnused(Orders(), Now));

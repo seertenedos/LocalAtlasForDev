@@ -24,11 +24,51 @@ test.afterAll(async () => {
 
 test('a collection scan shows on Slow queries and gets an index suggestion', async ({ page }) => {
   await page.goto('/slow-queries');
-  await expect(page.getByText('customerId').first()).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText('Collection scan').first()).toBeVisible();
+  const query = page.getByRole('row').filter({ hasText: `${db}.orders` }).filter({ hasText: 'customerId' }).first();
+  await expect(query).toBeVisible({ timeout: 40_000 });
+  await expect(query).toContainText('Collection scan');
 
   await page.goto('/index-advice');
-  await expect(page.getByText('customerId: 1, total: -1').first()).toBeVisible({ timeout: 30_000 });
+  const card = page.locator('section.card').filter({ hasText: `on ${db}.orders` });
+  await expect(card).toContainText('customerId: 1, total: -1');
+});
+
+test('an index can be created, hidden and unhidden from Index advice', async ({ page }) => {
+  const collection = `buttons_${Date.now()}`;
+  await withMongo(async (c) => {
+    const orders = c.db(db).collection(collection);
+    await orders.insertMany(Array.from({ length: 200 }, (_, i) => ({ customerId: i % 20, total: i })));
+    await orders.find({ customerId: 7 }).toArray();
+  });
+  const planFor = () => withMongo(async (c) =>
+    JSON.stringify((await c.db(db).collection(collection).find({ customerId: 7 }).explain('queryPlanner')).queryPlanner.winningPlan));
+  const row = page.locator(`tr[data-index="${db}.${collection}/customerId_1"]`);
+  const message = page.locator('#ix-message');
+
+  // The profiler is read every few seconds, so reload until the suggestion is there.
+  const card = page.locator('section.card').filter({ hasText: `${db}.${collection}` });
+  await expect(async () => {
+    await page.goto('/index-advice');
+    await expect(card).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  // The page is readable before it is connected, and a click in that moment is lost, so click until it takes.
+  await expect(async () => {
+    if (await card.isVisible()) await card.getByRole('button', { name: 'Create index' }).click({ timeout: 1000 });
+    await expect(message).toContainText('Created customerId_1', { timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
+  await expect(card).toHaveCount(0);
+  await expect(page.locator('#ix-status')).toBeFocused();
+  expect(await planFor()).toContain('IXSCAN');
+
+  // The new index has not been used yet, so it is listed as unused and can be hidden.
+  await row.getByRole('button', { name: 'Hide' }).click();
+  await expect(message).toContainText('Hid customerId_1');
+  await expect(page.locator('#ix-hidden').locator(row)).toContainText('Needed');
+  expect(await planFor()).toContain('COLLSCAN');
+
+  await row.getByRole('button', { name: 'Unhide' }).click();
+  await expect(message).toContainText('back in use');
+  expect(await planFor()).toContain('IXSCAN');
 });
 
 test('traffic from the search engine and backup tools is hidden until asked for', async ({ page }) => {
