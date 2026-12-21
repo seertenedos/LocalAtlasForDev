@@ -1,0 +1,31 @@
+@using LocalAtlas.Core.Metrics
+
+<figure class="metric-chart" data-series="@Series">
+    <figcaption>@Title <strong>@Latest</strong></figcaption>
+    @if (_path.Length == 0)
+    {
+        <p class="metric-chart-empty">Collecting data...</p>
+    }
+    else
+    {
+        <svg viewBox="0 0 @W @H" preserveAspectRatio="none" role="img" aria-label="@Title over time">
+            <path d="@_path" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
+        </svg>
+    }
+</figure>
+
+@code {
+    private const int W = 300, H = 60;
+    private string _path = "";
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Series { get; set; } = "";
+    [Parameter] public IReadOnlyList<MetricPoint> Points { get; set; } = [];
+    [Parameter] public Func<double, string> Format { get; set; } = v => v.ToString("0.##");
+    [Parameter] public double? Min { get; set; }
+    [Parameter] public double? Max { get; set; }
+
+    private string Latest => Points.Count == 0 ? "" : Format(Points[^1].Value);
+
+    protected override void OnParametersSet() => _path = Sparkline.Path(Points, W, H, Min, Max);
+}

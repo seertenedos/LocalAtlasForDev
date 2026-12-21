@@ -1,0 +1,102 @@
+@page "/overview"
+@rendermode InteractiveServer
+@implements IDisposable
+@using LocalAtlas.Core.Metrics
+@using LocalAtlas.Core.Models
+@using LocalAtlas.Core.Ports
+@inject MetricsCollector Collector
+@inject IMetricHistory History
+@inject TimeProvider Clock
+
+<PageTitle>Overview - LocalAtlas</PageTitle>
+
+<h1>Overview</h1>
+
+@{
+    var snap = Collector.Latest;
+}
+@if (snap is null)
+{
+    <p>Waiting for the first poll...</p>
+}
+else
+{
+    <section class="status-row">
+        <p>Search engine (mongot): <strong>@DescribeReadiness(snap.Readiness)</strong></p>
+        @if (snap.Disk is { } disk)
+        {
+            <p class="disk-@disk.Status.ToString().ToLowerInvariant()" data-disk-status="@disk.Status">
+                <strong>Disk:</strong> @Bytes(disk.Usage.FreeBytes) free of @Bytes(disk.Usage.TotalBytes). @disk.Message
+            </p>
+        }
+        else
+        {
+            <p data-disk-status="Unknown"><strong>Disk:</strong> unavailable.</p>
+        }
+    </section>
+}
+
+<p class="disk-caveat"><small>@DiskAssessment.Caveat</small></p>
+
+<section class="charts">
+    <MetricChart Title="Disk used" Series="@MetricNames.DiskUsedPercent" Points="Points(MetricNames.DiskUsedPercent)"
+                 Format="@(v => $"{v:0.#}%")" Min="0" Max="100" />
+    <MetricChart Title="Disk free" Series="@MetricNames.DiskFreeBytes" Points="Points(MetricNames.DiskFreeBytes)"
+                 Format="Bytes" />
+    <MetricChart Title="mongot ready" Series="@MetricNames.MongotReady" Points="Points(MetricNames.MongotReady)"
+                 Format="@(v => v >= 1 ? "yes" : "no")" Min="0" Max="1" />
+    @foreach (var name in InterestingMongotSeries())
+    {
+        <MetricChart Title="@name" Series="@name" Points="Points(name)" />
+    }
+</section>
+
+@code {
+    private static readonly TimeSpan Window = TimeSpan.FromHours(1);
+    private static readonly string[] Wanted =
+        ["jvm_memory_used_bytes", "process_cpu_usage", "jvm_threads_live", "jvm_gc_pause_seconds_count"];
+
+    private readonly CancellationTokenSource _cts = new();
+
+    private IReadOnlyList<MetricPoint> Points(string series) => History.Query(series, Clock.GetUtcNow() - Window);
+
+    private IEnumerable<string> InterestingMongotSeries() =>
+        History.SeriesNames
+            .Where(n => n.StartsWith(MetricNames.MongotPrefix, StringComparison.Ordinal)
+                        && Wanted.Any(w => n.StartsWith(MetricNames.MongotPrefix + w, StringComparison.Ordinal)))
+            .Take(8);
+
+    internal static string DescribeReadiness(MongotReadiness r) => r switch
+    {
+        MongotReadiness.Ready => "ready",
+        MongotReadiness.NotServing => "not serving (starting up, or disk too full to build indexes)",
+        _ => "unreachable"
+    };
+
+    internal static string Bytes(double b)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        var i = 0;
+        while (b >= 1024 && i < units.Length - 1) { b /= 1024; i++; }
+        return $"{b:0.#} {units[i]}";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_cts.Token))
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Circuit closed.
+        }
+    }
+
+    public void Dispose() => _cts.Cancel();
+}
