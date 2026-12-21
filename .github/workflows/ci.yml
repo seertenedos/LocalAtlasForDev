@@ -57,6 +57,30 @@ jobs:
           LOCALATLAS_INTEGRATION: "1"
         run: dotnet test tests/LocalAtlas.Infrastructure.Tests -c Release --logger "console;verbosity=normal"
 
+  # Does the atlas-local image honour JDK_JAVA_OPTIONS for mongot's heap? Run it with a 256 MiB cap
+  # (the image's own default is 512 MiB) and read the heap ceiling mongot reports about itself.
+  mongot-heap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Start atlas-local with a 256 MiB heap cap
+        run: |
+          docker run -d --name heap -e MONGODB_INITDB_ROOT_USERNAME=admin -e MONGODB_INITDB_ROOT_PASSWORD=devpassword \
+            -e JDK_JAVA_OPTIONS="-Xms256m -Xmx256m" mongodb/mongodb-atlas-local:9.0.9
+      - name: Read the heap ceiling from mongot
+        run: |
+          for i in $(seq 1 60); do
+            max=$(docker run --rm --network container:heap curlimages/curl -s http://localhost:9946/metrics 2>/dev/null \
+              | grep '^mongot_jvm_gc_max_data_size_bytes' | awk '{print $2}')
+            [ -n "$max" ] && break
+            sleep 3
+          done
+          echo "mongot_jvm_gc_max_data_size_bytes = ${max:-none}"
+          docker exec heap sh -c 'env | grep -i JAVA' || true
+          [ "$max" = "2.68435456E8" ] && echo "heap cap honoured" || { echo "heap cap NOT honoured"; exit 1; }
+      - if: always()
+        run: docker logs heap 2>&1 | tail -20; docker rm -f heap
+
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -73,6 +97,12 @@ jobs:
         run: docker compose -f docs/examples/compose.yml config --quiet
       - name: Build app image
         run: docker compose build
+      - name: Inspect published static assets in the image
+        run: |
+          c=$(docker create localatlas-app)
+          docker cp "$c:/app/wwwroot" - | tar -t | head -40 || true
+          docker cp "$c:/app/LocalAtlas.Web.staticwebassets.endpoints.json" - | tar -tv || true
+          docker rm "$c"
       - name: Start stack
         run: docker compose up -d
       - name: Wait for the app and mongod
@@ -104,7 +134,12 @@ jobs:
       - name: Runtime settings applied
         run: |
           q() { docker compose exec -T mongod mongosh --quiet -u admin -p devpassword --authenticationDatabase admin --eval "$1"; }
-          cache=$(q 'db.serverStatus().wiredTiger.cache["maximum bytes configured"]')
+          # The runtime cache resize can take a moment to show in serverStatus after setup reports done.
+          for i in $(seq 1 20); do
+            cache=$(q 'Number(db.serverStatus().wiredTiger.cache["maximum bytes configured"])')
+            [ "$cache" = "536870912" ] && break
+            sleep 3
+          done
           echo "cache bytes: $cache"; [ "$cache" = "536870912" ]
           q 'db.getSiblingDB("ci_newdb").c.insertOne({a:1})'
           for i in $(seq 1 20); do
@@ -115,16 +150,32 @@ jobs:
           echo "profiling level on new database: $level"; exit 1
       - name: Setup page renders
         run: curl -fsS http://127.0.0.1:5080/setup | grep -q "Setup"
-      # Records facts the design still lists as unverified. Informational only.
-      - name: Diagnostics (mongot heap, metrics, databases)
+      # Facts the design listed as unverified: is the mongot heap cap honoured, which metric names does a
+      # live mongot expose, and what do Compass's server-side checks see. Informational.
+      - name: Diagnostics (mongot heap, metrics, Compass signals)
         if: always()
         run: |
-          docker compose exec -T mongod sh -c 'for p in /proc/[0-9]*; do tr "\0" " " < $p/cmdline 2>/dev/null | grep -i java | cut -c1-400; done' || true
-          docker compose exec -T mongod sh -c 'curl -s localhost:9946/metrics' > metrics.txt || true
-          grep -iE "^jvm_memory_(max|used)_bytes.*heap|version|build" metrics.txt | head -20 || true
-          echo "metric families: $(grep -c '^# TYPE' metrics.txt || true)"
-          docker compose exec -T mongod mongosh --quiet -u admin -p devpassword --authenticationDatabase admin \
-            --eval 'db.adminCommand({listDatabases:1}).databases.map(d => d.name).join(", ")' || true
+          echo "--- java processes on the host (container processes are visible here)"
+          ps -eo pid,args | grep -i '[j]ava' | cut -c1-600 || true
+          echo "--- container env, and the environment of the mongot java process itself"
+          docker compose exec -T mongod sh -c 'env | grep -i JAVA' || true
+          for pid in $(pgrep -f MongotCommunity); do
+            echo "pid $pid, parent chain:"; p=$pid
+            for _ in 1 2 3 4; do p=$(ps -o ppid= -p "$p" | tr -d ' '); [ -n "$p" ] && [ "$p" != 1 ] && ps -o pid=,args= -p "$p" | cut -c1-300; done
+            sudo tr '\0' '\n' < /proc/$pid/environ | grep -iE 'JAVA|JDK' || echo "  no JAVA/JDK variables in the process environment"
+          done
+          echo "--- mongot metrics"
+          mongod_id=$(docker compose ps -q mongod)
+          docker run --rm --network "container:$mongod_id" curlimages/curl -s http://localhost:9946/metrics > metrics.txt || true
+          echo "metric lines: $(wc -l < metrics.txt)  families: $(grep -c '^# TYPE' metrics.txt || true)"
+          grep -E '^(jvm_|process_|system_)' metrics.txt | head -60 || true
+          grep -E '^# TYPE' metrics.txt | cut -d' ' -f3 | grep -vE '^mongot_' | head -80 || true
+          echo "--- Compass signals"
+          q() { docker compose exec -T mongod mongosh --quiet -u admin -p devpassword --authenticationDatabase admin --eval "$1"; }
+          q 'try { printjson(db.adminCommand({atlasVersion:1})) } catch (e) { print("atlasVersion: " + e.message) }' || true
+          q 'printjson(db.adminCommand({buildInfo:1}).versionArray)' || true
+          q 'const d=db.getSiblingDB("compass_check"); d.c.insertOne({a:1}); try { printjson(d.c.aggregate([{$listSearchIndexes:{}}]).toArray()) } catch (e) { print("listSearchIndexes: " + e.message) }' || true
+          q 'db.getSiblingDB("compass_check").dropDatabase().ok' || true
       - name: Home page renders
         run: curl -fsS http://127.0.0.1:5080/ | grep -q LocalAtlas
       - name: Search indexes page renders
@@ -184,6 +235,29 @@ jobs:
           unzip -l backup.zip | grep -q "$id/backup.json"
           curl -fsS -X DELETE -H 'X-LocalAtlas: 1' "$api/$id" | jq -e .succeeded
           curl -fsS http://127.0.0.1:5080/backups | grep -q "Backups"
+      # Playwright drives every page in a real browser against this same stack. It runs in Playwright's own
+      # image (the runner's OS is newer than Playwright supports) on the host network, so 127.0.0.1:5080
+      # and :27017 are the published ports.
+      - name: End-to-end tests (Playwright)
+        run: |
+          docker run --rm --network host --ipc host -v "$PWD/tests/e2e:/work" -w /work \
+            -e SCREENSHOTS=1 mcr.microsoft.com/playwright:v1.55.0-noble \
+            sh -c 'npm ci --no-audit --no-fund && npx playwright test --trace off'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: tests/e2e/screenshots
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            metrics.txt
+            tests/e2e/playwright-report
+            tests/e2e/test-results
+          retention-days: 7
       - name: Logs
         if: always()
         run: docker compose logs --no-color --tail 200

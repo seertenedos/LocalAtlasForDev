@@ -7,7 +7,7 @@ COPY src/LocalAtlas.Infrastructure/LocalAtlas.Infrastructure.csproj src/LocalAtl
 COPY src/LocalAtlas.Web/LocalAtlas.Web.csproj src/LocalAtlas.Web/
 RUN dotnet restore src/LocalAtlas.Web/LocalAtlas.Web.csproj
 COPY src/ src/
-RUN dotnet publish src/LocalAtlas.Web/LocalAtlas.Web.csproj -c Release --no-restore -o /out
+RUN dotnet publish src/LocalAtlas.Web/LocalAtlas.Web.csproj -c Release -o /out
 
 # MongoDB Database Tools for the Backups page: mongodump and mongorestore, built for this Ubuntu release.
 # They link libgssapi_krb5, which the chiseled runtime lacks, so that library and the ones it pulls in are
