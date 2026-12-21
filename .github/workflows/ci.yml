@@ -97,6 +97,12 @@ jobs:
         run: docker compose -f docs/examples/compose.yml config --quiet
       - name: Build app image
         run: docker compose build
+      - name: Inspect published static assets in the image
+        run: |
+          c=$(docker create localatlas-app)
+          docker cp "$c:/app/wwwroot" - | tar -t | head -40 || true
+          docker cp "$c:/app/LocalAtlas.Web.staticwebassets.endpoints.json" - | tar -tv || true
+          docker rm "$c"
       - name: Start stack
         run: docker compose up -d
       - name: Wait for the app and mongod
