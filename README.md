@@ -34,8 +34,11 @@ Stop with `docker compose down`; add `-v` to delete the data and start over.
 
 ### Skip the build: published image
 
-Every merge to `main` publishes `ghcr.io/seertenedos/localatlasfordev:edge`, and release tags (`vX.Y.Z`)
-publish `:X.Y.Z` and `:latest` (amd64 and arm64). Until the first release tag exists, use `:edge`. To pull
+Once CI passes on `main`, `ghcr.io/seertenedos/localatlasfordev:edge` is published. Release tags (`vX.Y.Z`)
+publish `:X.Y.Z` and `:latest` (amd64 and arm64) after the maintainer approves the release. Only this
+repository's workflows can publish, and every image carries a signed build provenance attestation you can
+check with `gh attestation verify oci://ghcr.io/seertenedos/localatlasfordev:edge --repo seertenedos/LocalAtlasForDev`.
+Until the first release tag exists, use `:edge`. To pull
 instead of building (needs Compose 2.24 or newer), put this in a `compose.override.yml` next to `compose.yml`:
 
 ```yaml
