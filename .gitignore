@@ -265,7 +265,9 @@ Generated_Code/
 # to a newer Visual Studio version. Backup files are not needed,
 # because we have git ;-)
 _UpgradeReport_Files/
-Backup*/
+# (Visual Studio template line "Backup*/" removed: it hid the Backups source folders.)
+# Backups the app writes when LOCALATLAS_BACKUP_PATH=./backups.
+/backups/
 UpgradeLog*.XML
 UpgradeLog*.htm
 ServiceFabricBackup/

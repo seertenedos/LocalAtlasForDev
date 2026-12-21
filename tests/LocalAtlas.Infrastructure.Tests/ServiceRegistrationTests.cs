@@ -42,4 +42,16 @@ public class ServiceRegistrationTests
         Assert.IsType<MongoDiskUsageProbe>(sp.GetRequiredService<IDiskSpaceProbe>());
         Assert.NotNull(sp.GetRequiredService<SearchIndexManager>());
     }
+
+    [Fact]
+    public void Backup_services_resolve_to_the_file_system_and_tool_adapters()
+    {
+        var sp = new ServiceCollection()
+            .AddLocalAtlasInfrastructure(backups: new LocalAtlas.Infrastructure.Backups.BackupOptions { Directory = "/x" })
+            .BuildServiceProvider(validateScopes: true);
+        Assert.IsType<LocalAtlas.Infrastructure.Backups.FileSystemBackupStore>(sp.GetRequiredService<IBackupStore>());
+        Assert.IsType<LocalAtlas.Infrastructure.Backups.MongoToolRunner>(sp.GetRequiredService<IMongoTools>());
+        Assert.Same(sp.GetRequiredService<LocalAtlas.Core.Backups.BackupService>(), sp.GetRequiredService<LocalAtlas.Core.Backups.BackupService>());
+        Assert.Equal(["localatlas_setup"], sp.GetRequiredService<LocalAtlas.Core.Backups.BackupServiceOptions>().ExcludedDatabases);
+    }
 }

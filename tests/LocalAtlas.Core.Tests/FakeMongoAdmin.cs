@@ -12,6 +12,7 @@ public sealed class FakeMongoAdmin : IMongoAdmin
     public Dictionary<string, List<BsonDocument>> IndexStats { get; } = [];
     public List<(string Database, DateTimeOffset? From, int Limit)> ProfileReads { get; } = [];
     public Exception? Failure { get; set; }
+    public List<string> DroppedDatabases { get; } = [];
 
     public void AddProfile(string database, params string[] entriesJson)
     {
@@ -78,4 +79,12 @@ public sealed class FakeMongoAdmin : IMongoAdmin
         Task.FromResult<IReadOnlyList<BsonDocument>>([]);
     public Task<IReadOnlyList<BsonDocument>> GetQueryStatsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<BsonDocument>>([]);
     public Task SetCacheSizeAsync(long bytes, CancellationToken ct) => Task.CompletedTask;
+
+    public Task DropDatabaseAsync(string database, CancellationToken ct)
+    {
+        ThrowIfFailing();
+        DroppedDatabases.Add(database);
+        Collections.Remove(database);
+        return Task.CompletedTask;
+    }
 }

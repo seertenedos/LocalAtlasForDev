@@ -1,7 +1,7 @@
 # Reset and upgrade
 
-All state lives in three named volumes: `db` (data), `configdb` (replica set config) and `mongot`
-(search index data). With the include approach their names are prefixed with your compose project
+All state lives in named volumes: `db` (data), `configdb` (replica set config), `mongot`
+(search index data) and `backups` (the Backups page, unless `LOCALATLAS_BACKUP_PATH` points elsewhere). With the include approach their names are prefixed with your compose project
 name (`<project>_db`, and so on); `docker volume ls` shows them.
 
 ## Restart (keeps data)
@@ -32,15 +32,16 @@ docker compose up -d
 docker compose down -v
 ```
 
-This removes every volume of the project, including your own services' volumes if they have any.
+This removes every volume of the project, including your own services' volumes if they have any, and the
+`backups` volume. Download any backup you want to keep first, or keep backups in a host folder
+(see [backups.md](backups.md)).
 To wipe only this stack's volumes, remove `<project>_db`, `<project>_configdb` and `<project>_mongot`
 by name instead. Change credentials only with a full reset: the root user is created once.
 
 ## Upgrade
 
-1. Take a copy first if the data matters: `docker compose exec -T mongod mongodump -u admin -p <password> --authenticationDatabase admin --archive > backup.archive`
-   (use `exec -T`; this streams the backup to your host, outside the volumes).
-   Note that `mongodump` does **not** include search index definitions; keep them in your code or note them down.
+1. Take a backup first if the data matters: **Back up now** on the Backups page saves the data and the search
+   index definitions. See [backups.md](backups.md).
 2. Update the checkout: run `git pull` inside the LocalAtlasForDev folder, or `git submodule update --remote` and commit the new pointer.
 3. `docker compose up -d --build`. The app image is rebuilt; mongod is recreated only when its image or configuration changed (which restarts `app` too).
 

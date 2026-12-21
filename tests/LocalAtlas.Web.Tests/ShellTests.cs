@@ -28,10 +28,11 @@ public class ShellTests(WebApplicationFactory<Program> factory) : IClassFixture<
     }
 
     [Fact]
-    public async Task Backups_is_flagged_as_coming_soon()
+    public async Task Backups_page_is_live_rather_than_coming_soon()
     {
         var html = await factory.CreateClient().GetStringAsync("/backups");
-        Assert.Contains("Coming soon", html);
+        Assert.Contains("<h1>Backups</h1>", html);
+        Assert.DoesNotContain("Coming soon", html);
     }
 
     [Fact]

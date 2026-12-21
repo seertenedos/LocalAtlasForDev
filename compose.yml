@@ -52,8 +52,12 @@ services:
     volumes:
       # Read-only, only so the app can read free disk space of the data volume.
       - db:/data/db:ro
+      # Backups page. A named volume by default; set LOCALATLAS_BACKUP_PATH to a host folder to keep backups
+      # outside Docker (they then survive `docker compose down -v`). See docs/backups.md.
+      - ${LOCALATLAS_BACKUP_PATH:-backups}:/backups
 
 volumes:
   db:
   configdb:
   mongot:
+  backups:

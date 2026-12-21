@@ -1,12 +1,17 @@
 # LocalAtlasForDev
 
 Oversight for a local MongoDB 9 with Search, for development. Compose brings up MongoDB and mongot
+<<<<<<< HEAD
 (`mongodb/mongodb-atlas-local`) and the LocalAtlas app, which manages search indexes and shows
 health, slow queries and index advice: a small, local version of what the Atlas UI gives you.
 
 ## Quick start
 
 You need Docker (Compose v2) with about 2 GB of free memory. Nothing else.
+=======
+(`mongodb/mongodb-atlas-local`) and the LocalAtlas app, which will manage search indexes and show
+health, slow queries, index advice, and backup and restore that keeps search index definitions.
+>>>>>>> origin/main
 
 ```
 git clone https://github.com/seertenedos/LocalAtlasForDev.git
@@ -100,4 +105,4 @@ atlas-local image with Testcontainers and run only with Docker and `LOCALATLAS_I
 | `LocalAtlas.Web` | Blazor Server UI |
 
 Adding this stack to another project: [docs/adopting.md](docs/adopting.md). Starting over and upgrading:
-[docs/reset-and-upgrade.md](docs/reset-and-upgrade.md). The compose layout was chosen in `spike/`; see `spike/README.md`.
+[docs/reset-and-upgrade.md](docs/reset-and-upgrade.md). Backups: [docs/backups.md](docs/backups.md). The compose layout was chosen in `spike/`; see `spike/README.md`.
