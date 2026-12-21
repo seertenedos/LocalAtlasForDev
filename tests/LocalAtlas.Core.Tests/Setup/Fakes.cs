@@ -76,6 +76,8 @@ internal sealed class FakeMongoAdmin : IMongoAdmin
         CacheBytes = bytes;
         return Task.CompletedTask;
     }
+
+    public Task DropDatabaseAsync(string database, CancellationToken ct) => Task.CompletedTask;
 }
 
 internal sealed class FakeMongot : IMongotClient

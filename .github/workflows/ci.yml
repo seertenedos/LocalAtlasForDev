@@ -155,6 +155,35 @@ jobs:
           [ "${seen:-}" = ok ] || { echo "the query never appeared on Slow queries"; exit 1; }
           curl -fsS http://127.0.0.1:5080/slow-queries | grep -q 'Collection scan'
           curl -fsS http://127.0.0.1:5080/index-advice | grep -q 'customerId: 1, total: -1'
+      # Backups end to end through the app image's own mongodump and mongorestore: data and a search index
+      # are backed up, damaged, restored, and the index answers $search again.
+      - name: Backup and restore round trip
+        run: |
+          q() { docker compose exec -T mongod mongosh --quiet -u admin -p devpassword --authenticationDatabase admin --eval "$1"; }
+          api=http://127.0.0.1:5080/api/backups
+          # The copied Kerberos libraries are only on the tools' own LD_LIBRARY_PATH, which the runner sets.
+          docker compose exec -T -e LD_LIBRARY_PATH=/opt/mongodb-tools/lib app /opt/mongodb-tools/bin/mongodump --version
+          q 'const d = db.getSiblingDB("bk"); d.items.insertMany([{ name: "alpha" }, { name: "bravo" }, { name: "charlie" }]);
+             d.items.createSearchIndex("default", { mappings: { dynamic: true } });'
+          out=$(curl -sS -X POST -H 'X-LocalAtlas: 1' -H 'Content-Type: application/json' -d '{"note":"ci"}' $api); echo "$out"
+          echo "$out" | jq -e .succeeded
+          id=$(echo "$out" | jq -r .backupId)
+          curl -fsS $api | jq -e --arg id "$id" '.[] | select(.id == $id) | (.databases | index("bk")) != null and (.searchIndexes | map(.name) | index("default")) != null'
+          q 'const d = db.getSiblingDB("bk"); d.items.deleteMany({}); d.extra.insertOne({}); d.items.dropSearchIndex("default");'
+          out=$(curl -sS -X POST -H 'X-LocalAtlas: 1' "$api/$id/restore?backupFirst=true"); echo "$out"
+          echo "$out" | jq -e .succeeded
+          [ "$(q 'db.getSiblingDB("bk").items.countDocuments()')" = "3" ]
+          [ "$(q 'db.getSiblingDB("bk").getCollectionNames().includes("extra")')" = "false" ]
+          for i in $(seq 1 40); do
+            n=$(q 'db.getSiblingDB("bk").items.aggregate([{ $search: { index: "default", text: { query: "bravo", path: "name" } } }]).toArray().length' 2>/dev/null || true)
+            [ "$n" = "1" ] && { searched=ok; break; }
+            sleep 3
+          done
+          [ "${searched:-}" = ok ] || { echo "the restored search index never answered: ${n:-}"; q 'db.getSiblingDB("bk").items.getSearchIndexes()'; exit 1; }
+          curl -fsS -o backup.zip "$api/$id/download"
+          unzip -l backup.zip | grep -q "$id/backup.json"
+          curl -fsS -X DELETE -H 'X-LocalAtlas: 1' "$api/$id" | jq -e .succeeded
+          curl -fsS http://127.0.0.1:5080/backups | grep -q "Backups"
       - name: Logs
         if: always()
         run: docker compose logs --no-color --tail 200

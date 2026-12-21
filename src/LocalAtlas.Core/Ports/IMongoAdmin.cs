@@ -56,6 +56,9 @@ public interface IMongoAdmin
 
     /// <summary>Sets the WiredTiger cache size at runtime (wiredTigerEngineRuntimeConfig). Not persisted across restarts.</summary>
     Task SetCacheSizeAsync(long bytes, CancellationToken ct);
+
+    /// <summary>Drops a whole database. Dropping one that does not exist is not an error.</summary>
+    Task DropDatabaseAsync(string database, CancellationToken ct);
 }
 
 public enum MongoAdminFailure { Unreachable, Unauthorized, Unsupported, CommandFailed }

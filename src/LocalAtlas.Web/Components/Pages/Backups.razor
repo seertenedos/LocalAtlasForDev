@@ -1,6 +1,277 @@
 @page "/backups"
+@rendermode InteractiveServer
+@implements IDisposable
+@using System.Globalization
+@using LocalAtlas.Core.Backups
+@using LocalAtlas.Core.Metrics
+@using LocalAtlas.Core.Ports
+@using LocalAtlas.Core.Search
+@inject BackupService Service
+@inject IDiskSpaceProbe Disk
 
 <PageTitle>Backups · LocalAtlas</PageTitle>
 
-<h1>Backups</h1>
-<p><strong>Coming soon.</strong> Backup and restore of the local database, including search index definitions, is planned after the first release.</p>
+<div class="bk-header">
+    <h1>Backups</h1>
+    <div class="bk-actions">
+        <input id="bk-note" class="bk-note" placeholder="Note (optional)" maxlength="200" @bind="_note" @bind:event="oninput" disabled="@Busy" />
+        <button class="si-btn si-primary" id="bk-create" @onclick="CreateAsync" disabled="@Busy">Back up now</button>
+    </div>
+</div>
+
+<p class="lead">
+    A backup holds every user database, written by mongodump, and the definitions of their search indexes, which
+    mongodump leaves out. Restoring replaces each database in the backup with its saved copy and recreates its search
+    indexes. Databases that are not in the backup are left alone.
+</p>
+
+@if (_disk is { } disk)
+{
+    <p class="si-disk" id="bk-disk" title="@DiskAssessment.Caveat">
+        Disk: @DisplayFormat.Bytes(disk.Usage.UsedBytes) used of @DisplayFormat.Bytes(disk.Usage.TotalBytes)
+        (@disk.Usage.UsedPercent.ToString("0.#", CultureInfo.InvariantCulture)%).
+        Backups use the same disk as the database@(_backups is { Count: > 0 } ? $", {DisplayFormat.Bytes(_backups.Sum(b => b.SizeBytes))} in all" : "").
+    </p>
+    @if (disk.Status is DiskStatus.Warning or DiskStatus.Critical)
+    {
+        <div class="si-alert si-alert-warn" role="alert" id="bk-disk-warning">
+            The disk is @disk.Usage.UsedPercent.ToString("0", CultureInfo.InvariantCulture)% full. Search stops building
+            indexes at @DiskAssessment.CriticalPercent% used, so delete old backups or download them and free space first.
+        </div>
+    }
+}
+
+@if (Service.Current is { } running)
+{
+    <section class="bk-running" id="bk-running" aria-live="polite">
+        <strong>@RunningLabel(running)…</strong>
+        <pre id="bk-log">@string.Join("\n", Service.LastLog.TakeLast(20))</pre>
+    </section>
+}
+else if (_outcome is { } o)
+{
+    <div class="si-alert @(o.Succeeded ? "si-alert-ok bk-ok" : "si-alert-bad bk-bad")" id="bk-outcome" role="status">
+        <div>@o.Summary</div>
+        @if (o.Details.Count > 0)
+        {
+            <ul class="bk-details">
+                @foreach (var d in o.Details)
+                {
+                    <li>@d</li>
+                }
+            </ul>
+        }
+    </div>
+}
+
+@if (_restoreId is { } rid && _backups?.FirstOrDefault(b => b.Id == rid) is { } target)
+{
+    <section class="si-editor" id="bk-confirm-restore">
+        <h2>Restore backup @target.Id?</h2>
+        <p>
+            This drops and replaces <strong>@string.Join(", ", target.Databases)</strong> with the data from
+            @Time(target.CreatedAt), then recreates @Plural(target.SearchIndexes.Count, "search index", "search indexes").
+            Changes made since then in those databases are lost. Other databases are not touched.
+        </p>
+        @if (target.Warnings.Count > 0)
+        {
+            <div class="si-alert si-alert-warn" id="bk-restore-warnings">
+                This backup was taken with warnings:
+                <ul class="bk-details">
+                    @foreach (var w in target.Warnings)
+                    {
+                        <li>@w</li>
+                    }
+                </ul>
+            </div>
+        }
+        <label class="bk-check">
+            <input type="checkbox" id="bk-backup-first" checked="@_backupFirst" @onchange="e => _backupFirst = (bool)e.Value!" />
+            Back up the current data first
+        </label>
+        <div class="si-actions">
+            <button class="si-btn si-danger" data-action="confirm-restore" @onclick="() => RestoreAsync(target.Id)" disabled="@Busy">Restore</button>
+            <button class="si-btn" data-action="cancel" @onclick="() => _restoreId = null">Cancel</button>
+        </div>
+    </section>
+}
+
+@if (_backups is null)
+{
+    <p id="bk-loading">Loading backups…</p>
+}
+else if (_listError is not null)
+{
+    <div class="si-alert si-alert-bad" id="bk-list-error">Could not read the backups folder: @_listError</div>
+}
+else if (_backups.Count == 0)
+{
+    <p id="bk-empty">No backups yet. Use <strong>Back up now</strong> to take one.</p>
+}
+else
+{
+    <table class="si-table" id="bk-table">
+        <thead>
+            <tr>
+                <th>Taken</th>
+                <th>Note</th>
+                <th>Databases</th>
+                <th class="num">Documents</th>
+                <th class="num">Search indexes</th>
+                <th class="num">Size</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var b in _backups)
+            {
+                <tr data-backup="@b.Id">
+                    <td class="bk-taken">
+                        @Time(b.CreatedAt)
+                        <div class="si-hint">@b.Id</div>
+                    </td>
+                    <td>
+                        @b.Note
+                        @if (b.Warnings.Count > 0)
+                        {
+                            <details class="bk-warnings">
+                                <summary>⚠ @Plural(b.Warnings.Count, "warning", "warnings")</summary>
+                                @foreach (var w in b.Warnings)
+                                {
+                                    <div class="si-disk-warn">@w</div>
+                                }
+                            </details>
+                        }
+                    </td>
+                    <td>@(b.Databases.Count == 0 ? "(none)" : string.Join(", ", b.Databases))</td>
+                    <td class="num">@DisplayFormat.Count(b.Documents)</td>
+                    <td class="num">@b.SearchIndexes.Count</td>
+                    <td class="num">@DisplayFormat.Bytes(b.SizeBytes)</td>
+                    <td class="si-row-actions">
+                        @if (_deleteId == b.Id)
+                        {
+                            <span>Delete this backup?</span>
+                            <button class="si-btn si-danger" data-action="confirm-delete" @onclick="() => DeleteAsync(b.Id)" disabled="@Busy">Delete</button>
+                            <button class="si-btn" data-action="cancel-delete" @onclick="() => _deleteId = null">Keep</button>
+                        }
+                        else
+                        {
+                            <a class="si-btn" data-action="download" href="/api/backups/@b.Id/download" download>Download</a>
+                            <button class="si-btn" data-action="restore" @onclick="() => { _restoreId = b.Id; _backupFirst = true; }" disabled="@Busy">Restore</button>
+                            <button class="si-btn" data-action="delete" @onclick="() => _deleteId = b.Id" disabled="@Busy">Delete</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="si-hint">
+        Backups live in the backups volume (set <code>LOCALATLAS_BACKUP_PATH</code> to keep them in a folder on your machine
+        instead). A downloaded zip unpacked into that folder shows up here again.
+    </p>
+}
+
+@code {
+    private IReadOnlyList<BackupManifest>? _backups;
+    private string? _listError;
+    private DiskAssessmentResult? _disk;
+    private BackupOutcome? _outcome;
+    private string _note = "";
+    private string? _restoreId;
+    private string? _deleteId;
+    private bool _backupFirst = true;
+    private bool _submitting;
+
+    private bool Busy => _submitting || Service.Current is not null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _outcome = Service.LastOutcome;
+        Service.Changed += OnChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _backups = await Service.ListAsync(CancellationToken.None);
+            _listError = null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _backups = [];
+            _listError = e.Message;
+        }
+        try
+        {
+            _disk = await Disk.ReadAsync(CancellationToken.None) is { } usage ? DiskAssessment.Evaluate(usage) : null;
+        }
+        catch (Exception)
+        {
+            _disk = null; // Disk use is a hint here; the Overview page reports probe failures.
+        }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        if (Service.Current is null)
+        {
+            // An operation ended, possibly started elsewhere (another tab or the HTTP API).
+            _outcome = Service.LastOutcome;
+            await LoadAsync();
+        }
+        StateHasChanged();
+    });
+
+    // Operations run to completion even if this page is closed, so they get no circuit token.
+    private Task CreateAsync() => RunAsync(async () =>
+    {
+        var note = _note;
+        var outcome = await Service.CreateAsync(note, CancellationToken.None);
+        if (outcome.Succeeded)
+        {
+            _note = "";
+        }
+        return outcome;
+    });
+
+    private Task RestoreAsync(string id) => RunAsync(async () =>
+    {
+        _restoreId = null;
+        return await Service.RestoreAsync(id, _backupFirst, CancellationToken.None);
+    });
+
+    private Task DeleteAsync(string id) => RunAsync(async () =>
+    {
+        _deleteId = null;
+        return await Service.DeleteAsync(id, CancellationToken.None);
+    });
+
+    private async Task RunAsync(Func<Task<BackupOutcome>> operation)
+    {
+        _submitting = true;
+        try
+        {
+            _outcome = await operation();
+            await LoadAsync();
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    private static string RunningLabel(BackupActivity a) => a.Kind switch
+    {
+        BackupOperationKind.Restore => $"Restoring {a.BackupId}",
+        BackupOperationKind.Delete => $"Deleting {a.BackupId}",
+        _ => "Backing up",
+    };
+
+    private static string Time(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture);
+
+    private static string Plural(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
+
+    public void Dispose() => Service.Changed -= OnChanged;
+}

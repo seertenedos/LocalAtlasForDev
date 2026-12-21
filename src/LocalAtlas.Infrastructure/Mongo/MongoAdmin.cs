@@ -142,6 +142,9 @@ public sealed class MongoAdmin(IMongoClient client, MongoOptions options) : IMon
     public Task SetCacheSizeAsync(long bytes, CancellationToken ct) =>
         RunAsync(Admin, new BsonDocument { ["setParameter"] = 1, ["wiredTigerEngineRuntimeConfig"] = $"cache_size={bytes}" }, ct);
 
+    public Task DropDatabaseAsync(string database, CancellationToken ct) =>
+        RunAsync(client.GetDatabase(database), new BsonDocument("dropDatabase", 1), ct);
+
     private IMongoCollection<BsonDocument> Collection(string database, string collection) =>
         client.GetDatabase(database).GetCollection<BsonDocument>(collection);
 }
