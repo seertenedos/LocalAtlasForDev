@@ -200,31 +200,6 @@ jobs:
           [ "${seen:-}" = ok ] || { echo "the query never appeared on Slow queries"; exit 1; }
           curl -fsS http://127.0.0.1:5080/slow-queries | grep -q 'Collection scan'
           curl -fsS http://127.0.0.1:5080/index-advice | grep -q 'customerId: 1, total: -1'
-<<<<<<< HEAD
-      # Playwright drives every page in a real browser against this same stack. It runs in Playwright's own
-      # image (the runner's OS is newer than Playwright supports) on the host network, so 127.0.0.1:5080
-      # and :27017 are the published ports.
-      - name: End-to-end tests (Playwright)
-        run: |
-          docker run --rm --network host --ipc host -v "$PWD/tests/e2e:/work" -w /work \
-            -e SCREENSHOTS=1 mcr.microsoft.com/playwright:v1.55.0-noble \
-            sh -c 'npm ci --no-audit --no-fund && npx playwright test --trace off'
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: screenshots
-          path: tests/e2e/screenshots
-          retention-days: 14
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: playwright-report
-          path: |
-            metrics.txt
-            tests/e2e/playwright-report
-            tests/e2e/test-results
-          retention-days: 7
-=======
       # Backups end to end through the app image's own mongodump and mongorestore: data and a search index
       # are backed up, damaged, restored, and the index answers $search again.
       - name: Backup and restore round trip
@@ -254,7 +229,29 @@ jobs:
           unzip -l backup.zip | grep -q "$id/backup.json"
           curl -fsS -X DELETE -H 'X-LocalAtlas: 1' "$api/$id" | jq -e .succeeded
           curl -fsS http://127.0.0.1:5080/backups | grep -q "Backups"
->>>>>>> origin/main
+      # Playwright drives every page in a real browser against this same stack. It runs in Playwright's own
+      # image (the runner's OS is newer than Playwright supports) on the host network, so 127.0.0.1:5080
+      # and :27017 are the published ports.
+      - name: End-to-end tests (Playwright)
+        run: |
+          docker run --rm --network host --ipc host -v "$PWD/tests/e2e:/work" -w /work \
+            -e SCREENSHOTS=1 mcr.microsoft.com/playwright:v1.55.0-noble \
+            sh -c 'npm ci --no-audit --no-fund && npx playwright test --trace off'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: tests/e2e/screenshots
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            metrics.txt
+            tests/e2e/playwright-report
+            tests/e2e/test-results
+          retention-days: 7
       - name: Logs
         if: always()
         run: docker compose logs --no-color --tail 200
