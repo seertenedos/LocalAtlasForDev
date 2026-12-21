@@ -1,4 +1,7 @@
 @page "/"
+@rendermode InteractiveServer
+@implements IDisposable
+@using LocalAtlas.Core.Models
 @using LocalAtlas.Core.Ports
 @inject IMongotClient Mongot
 
@@ -6,24 +9,39 @@
 
 <h1>LocalAtlas</h1>
 <p>Local MongoDB and Search oversight for development.</p>
-<p>Search engine (mongot): <strong>@(_ready is null ? "checking" : _ready.Value ? "ready" : "not ready")</strong></p>
+<p>Search engine (mongot): <strong>@Describe(_readiness)</strong></p>
 
 @code {
-    private bool? _ready;
+    private readonly CancellationTokenSource _cts = new();
+    private MongotReadiness? _readiness;
 
-    protected override async Task OnInitializedAsync()
+    private static string Describe(MongotReadiness? r) => r switch
     {
-        // Interactive prerender: keep the first paint fast; the circuit refreshes it.
-        _ready = null;
-        await Task.CompletedTask;
-    }
+        null => "checking",
+        MongotReadiness.Ready => "ready",
+        MongotReadiness.NotServing => "not serving (starting up, or disk too full to build indexes)",
+        _ => "unreachable"
+    };
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
+        if (!firstRender) return;
+        // Poll so the page recovers on its own when mongot finishes starting.
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
         {
-            _ready = await Mongot.IsReadyAsync(CancellationToken.None);
-            StateHasChanged();
+            do
+            {
+                _readiness = await Mongot.GetReadinessAsync(_cts.Token);
+                await InvokeAsync(StateHasChanged);
+            }
+            while (await timer.WaitForNextTickAsync(_cts.Token));
+        }
+        catch (OperationCanceledException)
+        {
+            // Circuit closed.
         }
     }
+
+    public void Dispose() => _cts.Cancel();
 }

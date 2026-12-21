@@ -2,6 +2,7 @@ using LocalAtlas.Core.Metrics;
 using LocalAtlas.Core.Ports;
 using LocalAtlas.Infrastructure.Mongot;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LocalAtlas.Infrastructure;
 
@@ -13,7 +14,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(mongot ?? new MongotOptions());
         services.AddHttpClient<IMongotClient, MongotHttpClient>()
             .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(5));
-        services.AddSingleton(TimeProvider.System);
+        services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IMetricHistory>(sp =>
             new InMemoryMetricHistory(TimeSpan.FromHours(6), sp.GetRequiredService<TimeProvider>()));
         return services;

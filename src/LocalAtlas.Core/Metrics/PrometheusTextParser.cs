@@ -7,7 +7,7 @@ namespace LocalAtlas.Core.Metrics;
 public static class PrometheusTextParser
 {
     private static readonly IReadOnlyDictionary<string, string> NoLabels =
-        new Dictionary<string, string>();
+        System.Collections.Frozen.FrozenDictionary<string, string>.Empty;
 
     public static IReadOnlyList<MetricSample> Parse(string text)
     {

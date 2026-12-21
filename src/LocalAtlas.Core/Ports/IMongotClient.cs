@@ -1,11 +1,12 @@
 using LocalAtlas.Core.Metrics;
+using LocalAtlas.Core.Models;
 
 namespace LocalAtlas.Core.Ports;
 
 /// <summary>mongot HTTP endpoints: /ready (8080) and Prometheus metrics (9946).</summary>
 public interface IMongotClient
 {
-    /// <summary>True when /ready reports serving. /health is not enough; see spike/README.md.</summary>
-    Task<bool> IsReadyAsync(CancellationToken ct);
+    /// <summary>Uses /ready, not /health (which says SERVING even when no index can build; see spike/README.md).</summary>
+    Task<MongotReadiness> GetReadinessAsync(CancellationToken ct);
     Task<IReadOnlyList<MetricSample>> GetMetricsAsync(CancellationToken ct);
 }

@@ -1,4 +1,5 @@
 using System.Net;
+using LocalAtlas.Core.Models;
 using LocalAtlas.Infrastructure.Mongot;
 
 namespace LocalAtlas.Infrastructure.Tests;
@@ -22,17 +23,33 @@ public class MongotHttpClientTests
     public async Task Ready_is_true_on_200_and_hits_the_ready_endpoint()
     {
         var h = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
-        Assert.True(await Create(h).IsReadyAsync(default));
+        Assert.Equal(MongotReadiness.Ready, await Create(h).GetReadinessAsync(default));
         Assert.Equal(new Uri("http://localhost:8080/ready"), Assert.Single(h.Requests));
     }
 
     [Fact]
-    public async Task Ready_is_false_on_503()
-        => Assert.False(await Create(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable))).IsReadyAsync(default));
+    public async Task Reachable_but_503_is_not_serving()
+        => Assert.Equal(MongotReadiness.NotServing,
+            await Create(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable))).GetReadinessAsync(default));
 
     [Fact]
-    public async Task Ready_is_false_when_connection_fails()
-        => Assert.False(await Create(new StubHandler(_ => throw new HttpRequestException("refused"))).IsReadyAsync(default));
+    public async Task Connection_failure_is_unreachable()
+        => Assert.Equal(MongotReadiness.Unreachable,
+            await Create(new StubHandler(_ => throw new HttpRequestException("refused"))).GetReadinessAsync(default));
+
+    [Fact]
+    public async Task Timeout_is_unreachable_not_an_exception()
+        => Assert.Equal(MongotReadiness.Unreachable,
+            await Create(new StubHandler(_ => throw new TaskCanceledException("timeout"))).GetReadinessAsync(default));
+
+    [Fact]
+    public async Task Caller_cancellation_still_propagates()
+    {
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        var client = Create(new StubHandler(_ => throw new OperationCanceledException(cts.Token)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetReadinessAsync(cts.Token));
+    }
 
     [Fact]
     public async Task Metrics_are_parsed_from_the_metrics_endpoint()

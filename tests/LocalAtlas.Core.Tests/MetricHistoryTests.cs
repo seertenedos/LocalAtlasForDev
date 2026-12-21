@@ -70,4 +70,15 @@ public class MetricHistoryTests
         Parallel.For(0, 1000, i => h.Record("a", i));
         Assert.Equal(1000, h.Query("a", DateTimeOffset.MinValue).Count);
     }
+
+    [Fact]
+    public void Stale_series_are_pruned_on_read()
+    {
+        var clock = new FakeTimeProvider(T0);
+        var h = new InMemoryMetricHistory(TimeSpan.FromMinutes(1), clock);
+        h.Record("gone", 1);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.Empty(h.Query("gone", DateTimeOffset.MinValue));
+        Assert.Empty(h.SeriesNames);
+    }
 }

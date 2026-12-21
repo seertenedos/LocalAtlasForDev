@@ -19,4 +19,11 @@ public class WebSmokeTests(WebApplicationFactory<Program> factory) : IClassFixtu
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("LocalAtlas", await response.Content.ReadAsStringAsync());
     }
+
+    [Fact]
+    public async Task Home_page_is_interactive_so_the_mongot_check_can_run()
+    {
+        var html = await factory.CreateClient().GetStringAsync("/");
+        Assert.Contains("<!--Blazor:", html);
+    }
 }

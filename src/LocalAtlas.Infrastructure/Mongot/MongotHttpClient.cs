@@ -1,20 +1,26 @@
 using LocalAtlas.Core.Metrics;
+using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
 
 namespace LocalAtlas.Infrastructure.Mongot;
 
 public sealed class MongotHttpClient(HttpClient http, MongotOptions options) : IMongotClient
 {
-    public async Task<bool> IsReadyAsync(CancellationToken ct)
+    public async Task<MongotReadiness> GetReadinessAsync(CancellationToken ct)
     {
         try
         {
             using var response = await http.GetAsync(new Uri(options.HealthBaseAddress, "/ready"), ct);
-            return response.IsSuccessStatusCode;
+            return response.IsSuccessStatusCode ? MongotReadiness.Ready : MongotReadiness.NotServing;
         }
         catch (HttpRequestException)
         {
-            return false;
+            return MongotReadiness.Unreachable;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // HttpClient.Timeout surfaces as a cancellation the caller did not ask for.
+            return MongotReadiness.Unreachable;
         }
     }
 

@@ -20,7 +20,14 @@ public sealed class InMemoryMetricHistory : IMetricHistory
 
     public IReadOnlyCollection<string> SeriesNames
     {
-        get { lock (_gate) return _series.Keys.Order(StringComparer.Ordinal).ToArray(); }
+        get
+        {
+            lock (_gate)
+            {
+                Prune(_clock.GetUtcNow() - _retention);
+                return _series.Keys.Order(StringComparer.Ordinal).ToArray();
+            }
+        }
     }
 
     public void Record(string series, double value)
@@ -46,9 +53,26 @@ public sealed class InMemoryMetricHistory : IMetricHistory
     {
         lock (_gate)
         {
+            Prune(_clock.GetUtcNow() - _retention);
             return _series.TryGetValue(series, out var list)
                 ? list.Where(p => p.Timestamp >= since).ToArray()
                 : [];
+        }
+    }
+
+    // Caller holds the gate. Drops expired points, and series left with none.
+    private void Prune(DateTimeOffset cutoff)
+    {
+        foreach (var (name, list) in _series.ToArray())
+        {
+            while (list.First is { } first && first.Value.Timestamp < cutoff)
+            {
+                list.RemoveFirst();
+            }
+            if (list.Count == 0)
+            {
+                _series.Remove(name);
+            }
         }
     }
 }
