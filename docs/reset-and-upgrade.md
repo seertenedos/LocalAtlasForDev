@@ -11,8 +11,8 @@ docker compose restart mongod
 ```
 
 The app stays up and shows the database and search engine coming back. The small `net` container holds the
-network that `mongod` and `app` share, so if you ever restart `net`, restart the other two after it:
-`docker compose restart net && docker compose restart mongod app`.
+network that `mongod` and `app` share. If you restart it with plain `docker restart`, restart the other two
+after it: `docker compose restart mongod app`.
 
 ## Reset search only
 

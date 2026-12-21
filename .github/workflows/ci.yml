@@ -255,7 +255,7 @@ jobs:
       - name: The page survives a search engine crash
         run: |
           before=$(docker inspect -f '{{.RestartCount}}' "$(docker compose ps -q mongod)")
-          docker compose exec -T mongod sh -c 'for p in /proc/[0-9]*; do tr "\0" " " < $p/cmdline 2>/dev/null | grep -q "^/opt/mongot.*java" && kill ${p#/proc/}; done; true'
+          docker compose exec -T mongod sh -c 'for p in /proc/[0-9]*; do tr "\0" " " < $p/cmdline 2>/dev/null | grep -q "^/opt/mongot.*java" && kill ${p#/proc/}; done' || true # the container may go down before the loop ends
           for i in $(seq 1 60); do
             curl -fsS -m 5 http://127.0.0.1:5080/healthz >/dev/null || { echo "the page went down after ${i}s"; exit 1; }
             after=$(docker inspect -f '{{.RestartCount}}' "$(docker compose ps -aq mongod)")

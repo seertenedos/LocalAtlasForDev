@@ -4,16 +4,16 @@ import { withMongo } from './stack';
 const db = 'e2e_queries';
 
 test.beforeAll(async () => {
+  test.setTimeout(75_000);
   await withMongo(async (c) => {
     const d = c.db(db);
     await d.collection('orders').drop().catch(() => {});
     await d.collection('orders').insertMany(Array.from({ length: 500 }, (_, i) => ({ customerId: i % 25, total: i })));
-    // The app turns profiling on for new databases and may recreate system.profile while doing so;
-    // wait for that to settle instead of racing it.
-    for (let i = 0; i < 20; i++) {
-      if ((await d.command({ profile: -1 })).was === 2) break;
-      await new Promise((r) => setTimeout(r, 1500));
-    }
+    // The app turns profiling on for new databases every 30 seconds, so a database made just after that waits
+    // the full 30. A query run before then is never recorded.
+    await expect
+      .poll(async () => (await d.command({ profile: -1 })).was, { timeout: 60_000, intervals: [1000] })
+      .toBe(2);
     await d.collection('orders').find({ customerId: 7 }).sort({ total: -1 }).toArray();
   });
 });

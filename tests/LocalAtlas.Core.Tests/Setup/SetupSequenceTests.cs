@@ -293,14 +293,18 @@ public class SetupSequenceTests
     }
 
     [Fact]
-    public async Task Sweep_skips_the_database_settings_when_mongod_is_down()
+    public async Task Sweep_marks_everything_that_needs_mongod_as_waiting_when_it_is_down()
     {
         _mongo.PingError = new MongoAdminException(MongoAdminFailure.Unreachable, "refused");
 
         var steps = await Sequence().SweepAsync(CancellationToken.None);
 
-        Assert.Equal([SetupSteps.Connect, SetupSteps.MongotReady], steps.Select(s => s.Name));
-        Assert.Equal(StepState.Failed, steps[0].State);
+        Assert.Equal(SetupSteps.All.Order(), steps.Select(s => s.Name).Order());
+        Assert.Equal(StepState.Failed, steps.Single(s => s.Name == SetupSteps.Connect).State);
+        Assert.Equal(StepState.Done, steps.Single(s => s.Name == SetupSteps.MongotReady).State);
+        Assert.All(steps.Where(s => s.Name is not (SetupSteps.Connect or SetupSteps.MongotReady)),
+            s => Assert.Equal(StepState.Pending, s.State));
+        Assert.Empty(_mongo.CacheSet);
     }
 
     [Fact]

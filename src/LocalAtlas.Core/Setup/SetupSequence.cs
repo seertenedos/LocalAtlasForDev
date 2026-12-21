@@ -72,6 +72,13 @@ public sealed class SetupSequence(
             results.Add(await RunStepAsync(SetupSteps.CacheSize, ct));
             results.Add(await RunStepAsync(SetupSteps.Profiling, ct));
         }
+        else
+        {
+            // Their earlier results say nothing about a database that no longer answers.
+            results.AddRange(SetupSteps.All
+                .Where(n => n is not (SetupSteps.Connect or SetupSteps.MongotReady))
+                .Select(n => new SetupStepResult(n, StepState.Pending, Detail: $"Waiting for \"{SetupSteps.Connect}\"")));
+        }
         results.Add(await RunStepAsync(SetupSteps.MongotReady, ct));
         return results;
     }

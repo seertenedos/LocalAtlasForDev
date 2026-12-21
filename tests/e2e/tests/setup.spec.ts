@@ -13,8 +13,11 @@ test.describe('in another time zone', () => {
     await page.goto('/setup');
     const time = page.locator('time[data-local-time]').first();
     await expect(time).toHaveAttribute('title', / UTC$/);
-    const utc = new Date((await time.getAttribute('datetime'))!);
-    const local = new Intl.DateTimeFormat('en-GB', { timeZone: 'Australia/Sydney', timeStyle: 'medium' }).format(utc);
-    await expect(time).toHaveText(local);
+    // A background check can move the time between two reads, so read both again until they agree.
+    await expect(async () => {
+      const utc = new Date((await time.getAttribute('datetime'))!);
+      const local = new Intl.DateTimeFormat('en-GB', { timeZone: 'Australia/Sydney', timeStyle: 'medium' }).format(utc);
+      await expect(time).toHaveText(local, { timeout: 500 });
+    }).toPass({ timeout: 10_000 });
   });
 });

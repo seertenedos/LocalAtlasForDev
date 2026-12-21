@@ -37,8 +37,10 @@ public sealed class SlowQueryLog(int maxShapes = 500)
         {
             if (!_entries.TryGetValue(key, out var entry))
             {
-                if (_entries.Count >= maxShapes)
-                    _entries.Remove(_entries.MinBy(e => e.Value.LastSeen).Key);
+                // Each kind has its own limit, so a backup of many collections cannot push out the application's queries.
+                var sameKind = _entries.Where(e => e.Value.IsInternal == isInternal).ToList();
+                if (sameKind.Count >= maxShapes)
+                    _entries.Remove(sameKind.MinBy(e => e.Value.LastSeen).Key);
                 _entries[key] = entry = new Entry(shape, isInternal);
             }
 
