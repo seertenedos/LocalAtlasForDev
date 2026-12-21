@@ -104,7 +104,12 @@ jobs:
       - name: Runtime settings applied
         run: |
           q() { docker compose exec -T mongod mongosh --quiet -u admin -p devpassword --authenticationDatabase admin --eval "$1"; }
-          cache=$(q 'db.serverStatus().wiredTiger.cache["maximum bytes configured"]')
+          # The runtime cache resize can take a moment to show in serverStatus after setup reports done.
+          for i in $(seq 1 20); do
+            cache=$(q 'Number(db.serverStatus().wiredTiger.cache["maximum bytes configured"])')
+            [ "$cache" = "536870912" ] && break
+            sleep 3
+          done
           echo "cache bytes: $cache"; [ "$cache" = "536870912" ]
           q 'db.getSiblingDB("ci_newdb").c.insertOne({a:1})'
           for i in $(seq 1 20); do
