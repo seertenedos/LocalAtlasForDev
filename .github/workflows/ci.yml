@@ -206,8 +206,14 @@ jobs:
       - name: End-to-end tests (Playwright)
         run: |
           docker run --rm --network host --ipc host -v "$PWD/tests/e2e:/work" -w /work \
-            mcr.microsoft.com/playwright:v1.55.0-noble \
+            -e SCREENSHOTS=1 mcr.microsoft.com/playwright:v1.55.0-noble \
             sh -c 'npm ci --no-audit --no-fund && npx playwright test --trace off'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: tests/e2e/screenshots
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
