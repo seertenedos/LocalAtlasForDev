@@ -96,6 +96,30 @@ public class BackupEndpointsTests(WebApplicationFactory<Program> factory) : ICla
     }
 
     [Fact]
+    public async Task Uploads_a_zip_body()
+    {
+        _store.ImportResult = Manifest("20261220-100000");
+        var content = new ByteArrayContent([1, 2, 3]);
+        content.Headers.ContentType = new("application/zip");
+
+        var response = await Client().PostAsync("/api/backups/upload", content);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("20261220-100000", _store.Saved.Keys);
+    }
+
+    [Fact]
+    public async Task An_invalid_upload_is_a_400_and_upload_needs_the_header()
+    {
+        _store.ImportError = new BackupImportException("The upload is not a zip file.");
+        var response = await Client().PostAsync("/api/backups/upload", new ByteArrayContent([1]));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("not a zip", await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Client(withHeader: false).PostAsync("/api/backups/upload", new ByteArrayContent([1]))).StatusCode);
+    }
+
+    [Fact]
     public async Task Restores_a_backup()
     {
         _store.Add(Manifest("20261220-100000"));

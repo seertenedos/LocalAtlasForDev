@@ -1,4 +1,5 @@
 using LocalAtlas.Core.Backups;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace LocalAtlas.Web.Endpoints;
 
@@ -37,6 +38,18 @@ public static class BackupEndpoints
             }
             // Not the request's token: a client that gives up should not leave a half-written backup behind.
             return ToResult(await backups.CreateAsync(body?.Note, CancellationToken.None));
+        }).AddEndpointFilter(RequireHeader);
+
+        // The zip as the raw request body: curl --data-binary @backup.zip -H 'Content-Type: application/zip'.
+        group.MapPost("/upload", async (HttpContext http, BackupService backups) =>
+        {
+            if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
+            {
+                // Kestrel's 30 MB default is far below a real backup; the import enforces the app's own limit.
+                size.MaxRequestBodySize = backups.UploadLimits.MaxZipBytes + 1;
+            }
+            var outcome = await backups.ImportAsync(http.Request.Body, http.RequestAborted);
+            return outcome is { Succeeded: false, Busy: false } ? Results.BadRequest(outcome) : ToResult(outcome);
         }).AddEndpointFilter(RequireHeader);
 
         group.MapPost("/{id}/restore", async (string id, bool? backupFirst, BackupService backups, CancellationToken ct) =>
