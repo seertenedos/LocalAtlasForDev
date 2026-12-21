@@ -126,7 +126,9 @@ public static class Slowness
                 $"Together they spend {stall / 1000:0} ms of every second making room in the {DisplayFormat.Bytes(max)} cache. Heavy writing or a cache that is too small causes this. {Advice}",
                 "/#database-charts", "Cache chart");
         }
-        if (used < max * CacheInFullUsePercent / 100) return null;
+        // The highest use in the window, because it dips for a moment whenever changes are written out.
+        var mostUsed = now.History.Query(MetricNames.MongodCacheUsedBytes, now.Now - CacheReadWindow).Select(p => p.Value).Append(used).Max();
+        if (mostUsed < max * CacheInFullUsePercent / 100) return null;
         var read = Total(now.History.Query(MetricNames.MongodCacheReadBytesPerSecond, now.Now - CacheReadWindow));
         return read < max ? null : Warning("The database cache is too small for the data in use",
             $"It read {DisplayFormat.Bytes(read)} from disk in the last {CacheReadWindow.TotalMinutes:0} minutes, more than the {DisplayFormat.Bytes(max)} the cache can hold. A backup, an import or a new search index can cause this for a while. If it stays: {char.ToLowerInvariant(Advice[0])}{Advice[1..]}",

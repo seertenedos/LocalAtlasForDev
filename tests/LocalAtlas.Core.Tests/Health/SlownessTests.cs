@@ -134,6 +134,15 @@ public class SlownessTests
         Assert.Equal(expected, Find().Any(p => p.Title == "The database cache is too small for the data in use"));
     }
 
+    [Fact]
+    public void A_short_dip_in_cache_use_does_not_hide_that_it_is_too_small()
+    {
+        Record(MetricNames.MongodCacheUsedBytes, 810);
+        Record(MetricNames.MongodCacheReadBytesPerSecond, Times(20, 50));
+        _cacheUsed = 550;
+        Assert.Equal("The database cache is too small for the data in use", Assert.Single(Find()).Title);
+    }
+
     // Six clients inserting flat out on a live server cost about 50 ms a second, which slowed nothing noticeably.
     [Fact]
     public void Operations_clearing_the_cache_replaces_the_cache_being_small()
