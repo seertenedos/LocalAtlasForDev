@@ -58,6 +58,7 @@ New GitHub packages are private until the owner makes them public; if the pull i
 | Overview | database, search and disk status, what needs attention, and charts of the last 15 minutes to 6 hours (kept in memory) |
 | Setup | The setup steps and their status; retried until they pass |
 | Search indexes | List, create, edit and delete search and vector indexes with live status. Documents, size and lag per index |
+| Search tester | Run a text, autocomplete or vector search against an index and see results, scores and where the time went |
 | Slow queries | Profiled queries grouped by shape, ranked by documents examined per document returned |
 | Index advice | Suggested indexes for wasteful queries, which you can create with one click, plus unused and redundant indexes, which you can hide to try doing without |
 | Backups | Backup and restore, including search index definitions |

@@ -8,7 +8,7 @@ public class NavigationTests
     public void Lists_every_planned_page_in_display_order()
     {
         Assert.Equal(
-            ["Overview", "Setup", "Search indexes", "Slow queries", "Index advice", "Backups"],
+            ["Overview", "Setup", "Search indexes", "Search tester", "Slow queries", "Index advice", "Backups"],
             NavItems.All.Select(i => i.Title));
     }
 

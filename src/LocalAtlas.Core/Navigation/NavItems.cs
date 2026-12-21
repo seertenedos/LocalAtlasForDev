@@ -11,6 +11,7 @@ public static class NavItems
         new("Overview", "/", ExactMatch: true),
         new("Setup", "/setup"),
         new("Search indexes", "/search-indexes"),
+        new("Search tester", "/search-tester"),
         new("Slow queries", "/slow-queries"),
         new("Index advice", "/index-advice"),
         new("Backups", "/backups"),
