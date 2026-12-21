@@ -46,6 +46,16 @@ public class SearchIndexMetricsTests
     }
 
     [Fact]
+    public void Ties_on_user_version_are_broken_by_attempt_number()
+    {
+        const string text = """
+            mongot_index_stats_numLuceneDocs{generationId_logString="a-f6-u3-a1",indexId_logString="a"} 30
+            mongot_index_stats_numLuceneDocs{generationId_logString="a-f6-u3-a0",indexId_logString="a"} 10
+            """;
+        Assert.Equal(30, SearchIndexMetrics.FromSamples(PrometheusTextParser.Parse(text))["a"].Documents);
+    }
+
+    [Fact]
     public void Samples_without_an_index_id_are_ignored()
     {
         var m = SearchIndexMetrics.FromSamples(PrometheusTextParser.Parse("mongot_index_stats_numLuceneDocs 7"));

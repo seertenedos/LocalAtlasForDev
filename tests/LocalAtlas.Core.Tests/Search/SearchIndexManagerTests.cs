@@ -52,6 +52,16 @@ public class SearchIndexManagerTests
     }
 
     [Fact]
+    public async Task Load_keeps_indexes_from_namespaces_that_listed_and_reports_the_rest()
+    {
+        _catalog.Indexes.Add(new("app", "items", "default", SearchIndexType.Search, SearchIndexStatus.Ready, true, Dynamic, "id1"));
+        _catalog.Failures.Add("app.broken: Unauthorized");
+        var o = await Manager().LoadAsync(CancellationToken.None);
+        Assert.Single(o.Rows);
+        Assert.Equal(["app.broken: Unauthorized"], o.Problems);
+    }
+
+    [Fact]
     public async Task Load_with_unreadable_disk_has_no_assessment_and_no_problem()
     {
         _disk.Usage = null;
@@ -159,7 +169,8 @@ public class SearchIndexManagerTests
 
         public Task<IReadOnlyList<SearchIndexInfo>> ListAsync(string database, string collection, CancellationToken ct)
         { Maybe(); return Task.FromResult<IReadOnlyList<SearchIndexInfo>>(Indexes.Where(i => i.Database == database && i.Collection == collection).ToList()); }
-        public Task<IReadOnlyList<SearchIndexInfo>> ListAllAsync(CancellationToken ct) { Maybe(); return Task.FromResult<IReadOnlyList<SearchIndexInfo>>(Indexes); }
+        public List<string> Failures { get; } = [];
+        public Task<SearchIndexListing> ListAllAsync(CancellationToken ct) { Maybe(); return Task.FromResult(new SearchIndexListing(Indexes, Failures)); }
         public Task<IReadOnlyList<MongoNamespace>> ListCollectionsAsync(CancellationToken ct) { Maybe(); return Task.FromResult<IReadOnlyList<MongoNamespace>>(Collections); }
         public Task CreateAsync(string database, string collection, SearchIndexSpec spec, CancellationToken ct)
         { Maybe(); Calls.Add($"create {database}.{collection} {spec.Name} {spec.Type}"); return Task.CompletedTask; }

@@ -139,11 +139,11 @@
 {
     <p id="si-loading">Loading search indexes…</p>
 }
-else if (_overview.Rows.Count == 0)
+else if (_overview.Rows.Count == 0 && _overview.Problems.Count == 0)
 {
     <p id="si-empty">No search indexes yet. Use <strong>New index</strong> to create one.</p>
 }
-else
+else if (_overview.Rows.Count > 0)
 {
     <table class="si-table" id="si-table">
         <thead>

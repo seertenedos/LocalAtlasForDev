@@ -105,13 +105,16 @@ public class SearchIndexDefinitionValidatorTests
     public void Search_mappings_must_be_an_object() =>
         AssertError(SearchIndexDefinitionValidator.Validate(Search("""{ "mappings": true }""")), "mappings");
 
-    [Fact]
-    public void Static_mapping_without_fields_is_rejected_because_it_indexes_nothing() =>
-        AssertError(SearchIndexDefinitionValidator.Validate(Search("""{ "mappings": { "dynamic": false } }""")), "fields");
-
-    [Fact]
-    public void Missing_dynamic_defaults_to_static_so_fields_are_needed() =>
-        AssertError(SearchIndexDefinitionValidator.Validate(Search("""{ "mappings": { } }""")), "fields");
+    [Theory]
+    [InlineData("""{ "mappings": { "dynamic": false } }""")]
+    [InlineData("""{ "mappings": { } }""")]
+    public void Static_mapping_without_fields_is_a_warning_because_mongot_accepts_it(string json)
+    {
+        // mongot defaults dynamic to false and fields to {} (DocumentFieldDefinition), so this is legal but indexes nothing.
+        var r = SearchIndexDefinitionValidator.Validate(Search(json));
+        Assert.True(r.IsValid, string.Join("; ", r.Errors));
+        Assert.Contains(r.Warnings, w => w.Contains("fields"));
+    }
 
     [Fact]
     public void Dynamic_must_be_boolean_or_object() =>
@@ -167,8 +170,37 @@ public class SearchIndexDefinitionValidatorTests
         AssertError(SearchIndexDefinitionValidator.Validate(Vector("""{ "mappings": { "dynamic": true } }""")), "fields");
 
     [Fact]
-    public void Vector_needs_at_least_one_vector_field() =>
-        AssertError(SearchIndexDefinitionValidator.Validate(Vector("""{ "fields": [ { "type": "filter", "path": "a" } ] }""")), "vector");
+    public void Vector_without_a_vector_field_is_a_warning()
+    {
+        var r = SearchIndexDefinitionValidator.Validate(Vector("""{ "fields": [ { "type": "filter", "path": "a" } ] }"""));
+        Assert.True(r.IsValid, string.Join("; ", r.Errors));
+        Assert.Contains(r.Warnings, w => w.Contains("vector"));
+    }
+
+    [Theory]
+    [InlineData("text")]
+    [InlineData("autoEmbed")]
+    public void Text_and_auto_embed_fields_count_as_embedding_fields(string type)
+    {
+        var r = SearchIndexDefinitionValidator.Validate(Vector($$"""{ "fields": [ { "type": "{{type}}", "path": "body" } ] }"""));
+        Assert.True(r.IsValid, string.Join("; ", r.Errors));
+        Assert.Empty(r.Warnings);
+    }
+
+    [Fact]
+    public void Embedded_documents_vector_field_is_accepted()
+    {
+        var r = SearchIndexDefinitionValidator.Validate(Vector("""{ "fields": [ { "type": "vector", "path": "v", "numDimensions": 3, "similarity": "cosine" }, { "type": "embeddedDocuments", "path": "parts" } ] }"""));
+        Assert.True(r.IsValid, string.Join("; ", r.Errors));
+        Assert.Empty(r.Warnings);
+    }
+
+    [Fact]
+    public void Known_vector_top_level_options_raise_no_warning()
+    {
+        var r = SearchIndexDefinitionValidator.Validate(Vector("""{ "numPartitions": 1, "storedSource": true, "fields": [ { "type": "vector", "path": "v", "numDimensions": 3, "similarity": "cosine" } ] }"""));
+        Assert.Empty(r.Warnings);
+    }
 
     [Fact]
     public void Vector_field_needs_path_dimensions_and_similarity()
@@ -196,8 +228,16 @@ public class SearchIndexDefinitionValidatorTests
         AssertError(SearchIndexDefinitionValidator.Validate(Vector("""{ "fields": [ { "type": "vector", "path": "v", "numDimensions": 3, "similarity": "cosine", "quantization": "tiny" } ] }""")), "quantization");
 
     [Fact]
-    public void Vector_field_type_must_be_known() =>
-        AssertError(SearchIndexDefinitionValidator.Validate(Vector("""{ "fields": [ { "type": "vector", "path": "v", "numDimensions": 3, "similarity": "cosine" }, { "type": "string", "path": "x" } ] }""")), "string");
+    public void Unknown_vector_field_type_is_a_warning()
+    {
+        var r = SearchIndexDefinitionValidator.Validate(Vector("""{ "fields": [ { "type": "vector", "path": "v", "numDimensions": 3, "similarity": "cosine" }, { "type": "string", "path": "x" } ] }"""));
+        Assert.True(r.IsValid, string.Join("; ", r.Errors));
+        Assert.Contains(r.Warnings, w => w.Contains("string"));
+    }
+
+    [Fact]
+    public void Vector_field_without_a_type_is_an_error() =>
+        AssertError(SearchIndexDefinitionValidator.Validate(Vector("""{ "fields": [ { "path": "x" } ] }""")), "type");
 
     [Fact]
     public void Vector_field_entries_must_be_objects() =>

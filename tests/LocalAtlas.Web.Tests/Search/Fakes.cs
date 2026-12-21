@@ -16,10 +16,13 @@ internal sealed class FakeCatalog : ISearchIndexCatalog
     public Task<IReadOnlyList<SearchIndexInfo>> ListAsync(string database, string collection, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<SearchIndexInfo>>(Indexes.Where(i => i.Database == database && i.Collection == collection).ToList());
 
-    public Task<IReadOnlyList<SearchIndexInfo>> ListAllAsync(CancellationToken ct)
+    public Exception? FailList { get; set; }
+
+    public Task<SearchIndexListing> ListAllAsync(CancellationToken ct)
     {
         ListCount++;
-        return Task.FromResult<IReadOnlyList<SearchIndexInfo>>(Indexes.ToList());
+        if (FailList is not null) throw FailList;
+        return Task.FromResult(new SearchIndexListing(Indexes.ToList(), []));
     }
 
     public Task<IReadOnlyList<MongoNamespace>> ListCollectionsAsync(CancellationToken ct) =>

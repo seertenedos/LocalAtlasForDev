@@ -23,6 +23,9 @@ public sealed record SearchIndexInfo(
     string? Id = null,
     string? StatusMessage = null);
 
+/// <summary>All search indexes, plus a message for each namespace that could not be listed.</summary>
+public sealed record SearchIndexListing(IReadOnlyList<SearchIndexInfo> Indexes, IReadOnlyList<string> Failures);
+
 /// <summary>A database and collection pair.</summary>
 public sealed record MongoNamespace(string Database, string Collection)
 {

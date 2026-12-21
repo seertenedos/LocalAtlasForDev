@@ -27,7 +27,12 @@ public sealed class SearchIndexManager(
             ? null
             : await Attempt(() => mongot.GetMetricsAsync(ct), "Could not read mongot metrics", problems);
 
-        var indexes = await indexesTask ?? [];
+        var listing = await indexesTask;
+        var indexes = listing?.Indexes ?? [];
+        if (listing is not null)
+        {
+            problems.AddRange(listing.Failures);
+        }
         var usage = await diskTask;
 
         return SearchIndexOverviewBuilder.Build(

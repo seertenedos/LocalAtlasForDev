@@ -64,7 +64,7 @@ public sealed class MongoSearchIndexCatalogIntegrationTests : IAsyncLifetime
 
         var ready = await WaitForAsync("items", "default", i => i is { Status: SearchIndexStatus.Ready, Queryable: true });
         Assert.False(string.IsNullOrEmpty(ready.Id));
-        Assert.Contains(await Catalog.ListAllAsync(CancellationToken.None), i => i.Database == _db && i.Name == "default");
+        Assert.Contains((await Catalog.ListAllAsync(CancellationToken.None)).Indexes, i => i.Database == _db && i.Name == "default");
         Assert.Contains(new MongoNamespace(_db, "items"), await Catalog.ListCollectionsAsync(CancellationToken.None));
 
         var updated = """{ "mappings": { "dynamic": false, "fields": { "title": { "type": "string" } } } }""";
@@ -106,8 +106,22 @@ public sealed class MongoSearchIndexCatalogIntegrationTests : IAsyncLifetime
         await SeedAsync("items");
         var spec = new SearchIndexSpec("dup", SearchIndexType.Search, """{ "mappings": { "dynamic": true } }""");
         await Catalog.CreateAsync(_db, "items", spec, CancellationToken.None);
-        var e = await Assert.ThrowsAnyAsync<MongoException>(() => Catalog.CreateAsync(_db, "items", spec, CancellationToken.None));
+        // An identical re-create is a silent no-op in mongot; only a different definition under the same name is rejected.
+        var different = spec with { DefinitionJson = """{ "mappings": { "dynamic": false, "fields": { "title": { "type": "string" } } } }""" };
+        var e = await Assert.ThrowsAnyAsync<MongoException>(() => Catalog.CreateAsync(_db, "items", different, CancellationToken.None));
         Assert.False(string.IsNullOrWhiteSpace(e.Message));
+    }
+
+    [IntegrationFact]
+    public async Task Search_index_on_a_view_is_listed()
+    {
+        await SeedAsync("items");
+        await Client.GetDatabase(_db).CreateViewAsync<BsonDocument, BsonDocument>("items_view", "items",
+            new EmptyPipelineDefinition<BsonDocument>().Match(new BsonDocument("category", "even")));
+        Assert.Contains(new MongoNamespace(_db, "items_view"), await Catalog.ListCollectionsAsync(CancellationToken.None));
+        await Catalog.CreateAsync(_db, "items_view", new SearchIndexSpec("default", SearchIndexType.Search, """{ "mappings": { "dynamic": true } }"""), CancellationToken.None);
+        await WaitForAsync("items_view", "default", i => i is not null);
+        Assert.Contains((await Catalog.ListAllAsync(CancellationToken.None)).Indexes, i => i.Database == _db && i.Collection == "items_view");
     }
 
     [IntegrationFact]

@@ -10,7 +10,8 @@ public sealed record IndexMetrics(double? SizeBytes, double? Documents, double? 
 /// <summary>
 /// Picks the per-index gauges out of mongot's metrics. mongot 1.80 labels them with indexId_logString,
 /// which equals the "id" $listSearchIndexes returns, and generationId_logString, which changes each
-/// time the definition is updated (the "-uN-" part counts up).
+/// time the definition is updated (the "-uN-" part counts up; "-aN" counts build attempts). During a
+/// rebuild the newest generation is the staged build, so its figures are shown.
 /// </summary>
 public static partial class SearchIndexMetrics
 {
@@ -44,16 +45,22 @@ public static partial class SearchIndexMetrics
             .Select(s => (double?)s.Value)
             .FirstOrDefault();
 
-    private static long GenerationNumber(MetricSample s)
+    /// <summary>(user version, attempt) from "&lt;id&gt;-f&lt;format&gt;-u&lt;user&gt;-a&lt;attempt&gt;"; (-1, -1) when absent.</summary>
+    private static (long User, long Attempt) GenerationNumber(MetricSample s)
     {
         if (!s.Labels.TryGetValue(GenerationLabel, out var generation))
         {
-            return -1;
+            return (-1, -1);
         }
-        var m = UserVersion().Match(generation);
-        return m.Success ? long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : -1;
+        var m = Generation().Match(generation);
+        if (!m.Success)
+        {
+            return (-1, -1);
+        }
+        var attempt = m.Groups[2].Success ? long.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) : 0;
+        return (long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), attempt);
     }
 
-    [GeneratedRegex(@"-u(\d+)-")]
-    private static partial Regex UserVersion();
+    [GeneratedRegex(@"-u(\d+)(?:-a(\d+))?")]
+    private static partial Regex Generation();
 }

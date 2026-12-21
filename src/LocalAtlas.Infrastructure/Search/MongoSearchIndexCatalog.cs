@@ -27,15 +27,27 @@ public sealed class MongoSearchIndexCatalog(IMongoClient client) : ISearchIndexC
         }
     }
 
-    public async Task<IReadOnlyList<SearchIndexInfo>> ListAllAsync(CancellationToken ct)
+    public async Task<SearchIndexListing> ListAllAsync(CancellationToken ct)
     {
         var namespaces = await ListCollectionsAsync(ct);
         var results = new List<SearchIndexInfo>[namespaces.Count];
+        var failures = new string?[namespaces.Count];
         await Parallel.ForEachAsync(
             Enumerable.Range(0, namespaces.Count),
             new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = ct },
-            async (i, token) => results[i] = [.. await ListAsync(namespaces[i].Database, namespaces[i].Collection, token)]);
-        return results.SelectMany(r => r).ToList();
+            async (i, token) =>
+            {
+                try
+                {
+                    results[i] = [.. await ListAsync(namespaces[i].Database, namespaces[i].Collection, token)];
+                }
+                catch (MongoException e)
+                {
+                    results[i] = [];
+                    failures[i] = $"Could not list search indexes on {namespaces[i]}: {e.Message}";
+                }
+            });
+        return new SearchIndexListing(results.SelectMany(r => r).ToList(), failures.OfType<string>().ToList());
     }
 
     public async Task<IReadOnlyList<MongoNamespace>> ListCollectionsAsync(CancellationToken ct)
@@ -69,10 +81,10 @@ public sealed class MongoSearchIndexCatalog(IMongoClient client) : ISearchIndexC
     private IMongoCollection<BsonDocument> Collection(string database, string collection) =>
         client.GetDatabase(database).GetCollection<BsonDocument>(collection);
 
-    /// <summary>Plain collections only: views and time series collections cannot hold search indexes here.</summary>
+    /// <summary>Collections and views (mongot accepts indexes on views). Time series collections are left out.</summary>
     private async Task<List<string>> CollectionNamesAsync(string database, string? filter, CancellationToken ct)
     {
-        var query = new BsonDocument("type", "collection");
+        var query = new BsonDocument("type", new BsonDocument("$in", new BsonArray { "collection", "view" }));
         if (filter is not null)
         {
             query["name"] = filter;

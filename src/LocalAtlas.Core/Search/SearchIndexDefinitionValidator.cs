@@ -21,7 +21,12 @@ public static class SearchIndexDefinitionValidator
     private static readonly HashSet<string> SearchFieldTypes = new(StringComparer.Ordinal)
     {
         "autocomplete", "boolean", "date", "dateFacet", "document", "embeddedDocuments", "geo", "knnVector", "number",
-        "numberFacet", "objectId", "string", "stringFacet", "token", "uuid", "vector",
+        "numberFacet", "objectId", "string", "stringFacet", "token", "uuid", "vector", "autoEmbed",
+    };
+
+    private static readonly HashSet<string> VectorOptions = new(StringComparer.Ordinal)
+    {
+        "fields", "numPartitions", "storedSource", "nestedRoot", "indexNamespace",
     };
 
     private static readonly HashSet<string> Similarities = new(StringComparer.Ordinal) { "euclidean", "cosine", "dotProduct" };
@@ -169,7 +174,8 @@ public static class SearchIndexDefinitionValidator
 
         if (isRoot && !dynamic && (!hasFields || fields!.AsBsonDocument.ElementCount == 0))
         {
-            errors.Add("With \"dynamic\" false or missing, \"mappings.fields\" must list at least one field; otherwise the index holds nothing.");
+            // mongot accepts this (dynamic defaults to false, fields to {}), but the index will hold nothing.
+            warnings.Add("With \"dynamic\" false or missing and no \"mappings.fields\", the index holds no fields and every search returns nothing.");
             return;
         }
 
@@ -218,7 +224,7 @@ public static class SearchIndexDefinitionValidator
 
     private static void ValidateVector(BsonDocument definition, List<string> errors, List<string> warnings)
     {
-        foreach (var name in definition.Names.Where(n => n != "fields"))
+        foreach (var name in definition.Names.Where(n => !VectorOptions.Contains(n)))
         {
             warnings.Add($"'{name}' is not a vector search index option this app knows.");
         }
@@ -240,6 +246,11 @@ public static class SearchIndexDefinitionValidator
             }
             var field = items[i].AsBsonDocument;
             var type = field.TryGetValue("type", out var tv) && tv.IsString ? tv.AsString : null;
+            if (type is null)
+            {
+                errors.Add($"{where} needs a \"type\", such as \"vector\" or \"filter\".");
+                continue;
+            }
             if (!field.TryGetValue("path", out var path) || !path.IsString || string.IsNullOrWhiteSpace(path.AsString))
             {
                 errors.Add($"{where} needs a \"path\" naming the document field.");
@@ -250,19 +261,19 @@ public static class SearchIndexDefinitionValidator
                     vectorCount++;
                     ValidateVectorField(field, where, errors);
                     break;
-                case "autoEmbed":
-                    vectorCount++;
+                case "autoEmbed" or "text":
+                    vectorCount++; // mongot generates the embeddings
                     break;
-                case "filter":
+                case "filter" or "embeddedDocuments":
                     break;
                 default:
-                    errors.Add($"{where} has type '{type ?? "(missing)"}'; it must be \"vector\", \"filter\" or \"autoEmbed\".");
+                    warnings.Add($"{where} has type '{type}', which this app does not recognise. Known types: vector, filter, text, autoEmbed, embeddedDocuments.");
                     break;
             }
         }
         if (vectorCount == 0)
         {
-            errors.Add("A vector search index needs at least one field with \"type\": \"vector\".");
+            warnings.Add("There is no \"vector\" (or \"text\"/\"autoEmbed\") field, so $vectorSearch has nothing to search.");
         }
     }
 

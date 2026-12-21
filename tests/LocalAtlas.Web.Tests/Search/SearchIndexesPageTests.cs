@@ -206,6 +206,15 @@ public class SearchIndexesPageTests : BunitContext
     }
 
     [Fact]
+    public void A_failed_listing_is_not_shown_as_an_empty_collection()
+    {
+        _catalog.FailList = new InvalidOperationException("mongod down");
+        var cut = RenderLoaded();
+        Assert.Contains("mongod down", cut.Find("#si-problems").TextContent);
+        Assert.Empty(cut.FindAll("#si-empty"));
+    }
+
+    [Fact]
     public void Mongot_problems_are_shown_without_hiding_the_list()
     {
         _catalog.Indexes.Add(Index("default", SearchIndexStatus.Ready));

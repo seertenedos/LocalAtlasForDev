@@ -7,10 +7,13 @@ public interface ISearchIndexCatalog
 {
     Task<IReadOnlyList<SearchIndexInfo>> ListAsync(string database, string collection, CancellationToken ct);
 
-    /// <summary>Every search index on every user collection. System databases and views are skipped.</summary>
-    Task<IReadOnlyList<SearchIndexInfo>> ListAllAsync(CancellationToken ct);
+    /// <summary>
+    /// Every search index on every user collection and view, system databases skipped. A namespace that
+    /// fails to list is reported in Failures rather than hiding everything else.
+    /// </summary>
+    Task<SearchIndexListing> ListAllAsync(CancellationToken ct);
 
-    /// <summary>User collections that can hold a search index, for the editor's picker.</summary>
+    /// <summary>User collections and views that can hold a search index, for the editor's picker.</summary>
     Task<IReadOnlyList<MongoNamespace>> ListCollectionsAsync(CancellationToken ct);
 
     /// <summary>Creates the collection first if it does not exist, so indexes can be set up before data arrives.</summary>
