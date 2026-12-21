@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LocalAtlas.Core/LocalAtlas.Core.csproj" />
+    <Project Path="src/LocalAtlas.Infrastructure/LocalAtlas.Infrastructure.csproj" />
+    <Project Path="src/LocalAtlas.Web/LocalAtlas.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LocalAtlas.Core.Tests/LocalAtlas.Core.Tests.csproj" />
+    <Project Path="tests/LocalAtlas.Infrastructure.Tests/LocalAtlas.Infrastructure.Tests.csproj" />
+    <Project Path="tests/LocalAtlas.Web.Tests/LocalAtlas.Web.Tests.csproj" />
+  </Folder>
+</Solution>

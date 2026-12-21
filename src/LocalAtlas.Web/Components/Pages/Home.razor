@@ -1,0 +1,29 @@
+@page "/"
+@using LocalAtlas.Core.Ports
+@inject IMongotClient Mongot
+
+<PageTitle>LocalAtlas</PageTitle>
+
+<h1>LocalAtlas</h1>
+<p>Local MongoDB and Search oversight for development.</p>
+<p>Search engine (mongot): <strong>@(_ready is null ? "checking" : _ready.Value ? "ready" : "not ready")</strong></p>
+
+@code {
+    private bool? _ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Interactive prerender: keep the first paint fast; the circuit refreshes it.
+        _ready = null;
+        await Task.CompletedTask;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _ready = await Mongot.IsReadyAsync(CancellationToken.None);
+            StateHasChanged();
+        }
+    }
+}
