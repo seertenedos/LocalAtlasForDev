@@ -82,6 +82,10 @@ public class MongoAdminIntegrationTests(AtlasLocalFixture fx)
         await database.CreateViewAsync<BsonDocument, BsonDocument>("people_view", "people", new EmptyPipelineDefinition<BsonDocument>());
         await Admin.SetProfilingAsync(db, 2, null, Ct);
 
+        var view = Assert.Single(await Admin.ListViewsAsync(db, Ct));
+        Assert.Equal(("people_view", "people"), (view.Name, view.On));
+        Assert.StartsWith("[", view.PipelineJson);
+
         Assert.Equal(["people"], await Admin.ListCollectionsAsync(db, Ct));
         Assert.Contains(db, await Admin.ListDatabasesAsync(Ct));
         Assert.Equal(2, (await Admin.ListIndexesAsync(db, "people", Ct)).Count);

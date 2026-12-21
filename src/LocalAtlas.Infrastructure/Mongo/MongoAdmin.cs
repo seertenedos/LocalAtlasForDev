@@ -1,6 +1,8 @@
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
+using LocalAtlas.Core.QueryCheck;
 using MongoDB.Bson;
+using MongoDB.Bson.IO;
 using MongoDB.Driver;
 using static LocalAtlas.Infrastructure.Mongo.MongoErrors;
 
@@ -38,6 +40,16 @@ public sealed class MongoAdmin(IMongoClient client, MongoOptions options) : IMon
             using var cursor = await client.GetDatabase(database)
                 .ListCollectionNamesAsync(new ListCollectionNamesOptions { Filter = filter }, ct);
             return (await cursor.ToListAsync(ct)).Where(n => !n.StartsWith("system.", StringComparison.Ordinal)).Order().ToArray();
+        });
+
+    public Task<IReadOnlyList<ViewDefinition>> ListViewsAsync(string database, CancellationToken ct) =>
+        Guard<IReadOnlyList<ViewDefinition>>(async () =>
+        {
+            var filter = new BsonDocument("type", "view");
+            using var cursor = await client.GetDatabase(database).ListCollectionsAsync(new ListCollectionsOptions { Filter = filter }, ct);
+            return (await cursor.ToListAsync(ct)).Select(v => new ViewDefinition(
+                v["name"].AsString, v["options"]["viewOn"].AsString,
+                v["options"]["pipeline"].ToJson(new JsonWriterSettings { OutputMode = JsonOutputMode.RelaxedExtendedJson }))).ToArray();
         });
 
     public async Task<ProfilingStatus> GetProfilingStatusAsync(string database, CancellationToken ct)

@@ -1,4 +1,5 @@
 using LocalAtlas.Core.Models;
+using LocalAtlas.Core.QueryCheck;
 using MongoDB.Bson;
 
 namespace LocalAtlas.Core.Ports;
@@ -24,6 +25,9 @@ public interface IMongoAdmin
 
     /// <summary>Regular collections only: no views, no time-series buckets, no system.* collections.</summary>
     Task<IReadOnlyList<string>> ListCollectionsAsync(string database, CancellationToken ct);
+
+    /// <summary>The views in a database.</summary>
+    Task<IReadOnlyList<ViewDefinition>> ListViewsAsync(string database, CancellationToken ct);
 
     Task<ProfilingStatus> GetProfilingStatusAsync(string database, CancellationToken ct);
 

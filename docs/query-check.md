@@ -43,7 +43,8 @@ Your tests must create the same indexes your application has in production.
 ## What fails the build
 
 A query with a filter, a sort or a join that made the server scan, whatever the size of the collection.
-That includes updates and deletes.
+That includes updates and deletes, and a view whose own stages filter, sort or join. A scan by a command too
+large for the profiler to keep, such as an `$in` with thousands of values, also fails.
 
 Queries with no filter and no sort, such as `find({})` or a `deleteMany({})` between tests, read the whole
 collection on purpose. The report lists the ones that scanned, and they do not fail the build.

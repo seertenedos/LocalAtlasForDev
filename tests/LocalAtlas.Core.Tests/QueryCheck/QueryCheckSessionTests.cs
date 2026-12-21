@@ -186,14 +186,61 @@ public class QueryCheckSessionTests
     }
 
     [Fact]
-    public async Task An_operation_the_app_cannot_read_is_reported_when_it_scans()
+    public async Task An_operation_the_app_cannot_read_fails_when_it_scans()
+    {
+        await _check.StartAsync(["shop"], Ct);
+        Query(op: "command");
+        var report = await Finish(allowGaps: true);
+        Assert.Equal(QueryCheckVerdict.Failed, report.Verdict);
+        Assert.Contains("cannot read this kind of operation", Assert.Single(report.Scans).Note);
+    }
+
+    [Theory]
+    // The form MongoDB 9.0.9 gives commands that are too large to keep.
+    [InlineData("update", "{ q: { k: { $in: [ 0, 1, 2", "COLLSCAN", 500, 0, true)]
+    [InlineData("query", "{ find: \\\"orders\\\", filter: { k", "COLLSCAN", 500, 0, true)]
+    [InlineData("query", "{ find: \\\"orders\\\", filter: { k", "IXSCAN { k: 1 }", 500, 500, false)]
+    [InlineData("command", "{ aggregate: \\\"orders\\\", pipeline: [", "IXSCAN { k: 1 }", 500, 9, true)]
+    [InlineData("command", "{ aggregate: \\\"orders\\\", pipeline: [", "IXSCAN { k: 1 }", 9, 9, false)]
+    public async Task A_command_too_large_for_the_profiler_is_judged_by_its_plan(string op, string text, string plan, long docs, long keys, bool fails)
+    {
+        await _check.StartAsync(["shop"], Ct);
+        _admin.AddProfile("shop", $$"""
+            {"op":"{{op}}","ns":"shop.orders","command":{"$truncated":"{{text}}"},"docsExamined":{{docs}},"keysExamined":{{keys}},"planSummary":"{{plan}}",
+             "ts":{"$date":"{{_admin.Now:yyyy-MM-ddTHH:mm:ss.fffZ}}"} }
+            """);
+        var report = await Finish();
+        Assert.Equal(fails ? QueryCheckVerdict.Failed : QueryCheckVerdict.Passed, report.Verdict);
+        Assert.Equal(1, report.QueriesChecked);
+        if (fails) Assert.Contains("too large for the profiler", report.ToText());
+    }
+
+    [Theory]
+    [InlineData("""[{"$match":{"k":7}}]""", "{}", QueryCheckVerdict.Failed)]
+    [InlineData("""[{"$project":{"k":1}}]""", "{}", QueryCheckVerdict.Passed)]
+    [InlineData("""[{"$project":{"k":1}}]""", """{"k":7}""", QueryCheckVerdict.Failed)]
+    public async Task The_stages_of_a_view_count(string pipeline, string filter, QueryCheckVerdict expected)
+    {
+        _admin.Views.Add(new ViewDefinition("inner", "orders", pipeline));
+        _admin.Views.Add(new ViewDefinition("outer", "inner", "[]"));
+        await _check.StartAsync(["shop"], Ct);
+        Query(filter, collection: "outer");
+        var report = await Finish();
+        Assert.Equal(expected, report.Verdict);
+        if (expected != QueryCheckVerdict.Failed) return;
+        Assert.Contains("outer is a view", report.ToText());
+        Assert.Null(Assert.Single(report.Scans).SuggestedIndex);
+    }
+
+    [Fact]
+    public async Task Profiling_turned_off_just_before_the_finish_is_not_a_pass()
     {
         await _check.StartAsync(["shop"], Ct);
         Query(plan: Indexed);
-        Query(op: "command");
+        _admin.ProfilingLevels["shop"] = 0; // the old marker is still there
         var report = await Finish();
         Assert.Equal(QueryCheckVerdict.Incomplete, report.Verdict);
-        Assert.Contains("shop.orders: a command operation scanned", Assert.Single(report.Gaps));
+        Assert.Contains("recording stopped", Assert.Single(report.Gaps));
     }
 
     [Fact]

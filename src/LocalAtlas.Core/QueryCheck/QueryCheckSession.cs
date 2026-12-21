@@ -35,10 +35,12 @@ public sealed class QueryCheckSession(IMongoAdmin admin, SetupOptions options, T
         public long Queries;
     }
 
-    private sealed class Scans(QueryShape shape, ProfiledOperation first, string? note)
+    /// <summary>Runs grouped for the report, which shows the one that read the most.</summary>
+    private sealed class Scans(string query, string? note, string? suggestedIndex, ProfiledOperation first)
     {
-        public QueryShape Shape { get; } = shape;
+        public string Query { get; } = query;
         public string? Note { get; } = note;
+        public string? SuggestedIndex { get; } = suggestedIndex;
         public ProfiledOperation Worst = first;
         public long Runs;
     }
@@ -191,9 +193,12 @@ public sealed class QueryCheckSession(IMongoAdmin admin, SetupOptions options, T
         await admin.WriteProfileMarkerAsync(watched.Name, next, ct);
         var from = watched.Newest - Overlap;
         var entries = await admin.ReadProfileAsync(watched.Name, from > watched.Start ? from : watched.Start, int.MaxValue, ct);
-        var intact = await admin.FindProfileMarkerAsync(watched.Name, watched.Marker, ct) is not null;
+        // The old marker proves that nothing was lost, the new one that recording is still on.
+        var intact = await admin.FindProfileMarkerAsync(watched.Name, watched.Marker, ct) is not null
+            && await admin.FindProfileMarkerAsync(watched.Name, next, ct) is not null;
 
-        Take(run, watched, entries);
+        var views = entries.Count > 0 ? await admin.ListViewsAsync(watched.Name, ct) : [];
+        Take(run, watched, entries, views);
         if (intact)
         {
             watched.Marker = next;
@@ -210,7 +215,7 @@ public sealed class QueryCheckSession(IMongoAdmin admin, SetupOptions options, T
 
     private static string NewMarker() => $"localatlas-query-check-{Guid.NewGuid():N}";
 
-    private static void Take(Run run, Watched watched, IReadOnlyList<BsonDocument> entries)
+    private static void Take(Run run, Watched watched, IReadOnlyList<BsonDocument> entries, IReadOnlyList<ViewDefinition> views)
     {
         foreach (var entry in entries)
         {
@@ -219,34 +224,42 @@ public sealed class QueryCheckSession(IMongoAdmin admin, SetupOptions options, T
             var json = entry.ToJson(RelaxedJson);
             if (!watched.Seen.TryAdd(json, at)) continue;
             if (at > watched.Newest) watched.Newest = at;
-            Judge(run, watched, entry, json);
+            Judge(run, watched, entry, json, views);
         }
         watched.Seen = watched.Seen.Where(s => s.Value >= watched.Newest - Overlap).ToDictionary();
     }
 
-    private static void Judge(Run run, Watched watched, BsonDocument entry, string json)
+    private static void Judge(Run run, Watched watched, BsonDocument entry, string json, IReadOnlyList<ViewDefinition> views)
     {
         var app = entry.TryGetValue("appName", out var name) && name.IsString ? name.AsString : null;
         if (app == LocalAtlasApp.Name || LocalAtlasApp.IsStackHelper(app)) return;
 
-        if (ProfileEntryParser.Parse(json) is not { } op)
+        // The profiler cuts a large command down to a piece of text, so its filter is unknown.
+        if (UnreadableEntry.From(entry) is { } unreadable)
         {
-            // An operation this app has no model for, such as mapReduce. If it scanned, say so and do not guess.
-            var ns = entry.GetValue("ns", "").ToString()!;
-            if (entry.GetValue("planSummary", "").ToString()!.Contains("COLLSCAN", StringComparison.Ordinal)
-                && !ns.Contains(".system.", StringComparison.Ordinal))
-                run.AddGap($"{ns}: a {entry.GetValue("op", "?")} operation scanned the collection, and this check cannot read that kind of operation.");
+            watched.Queries++;
+            if (unreadable.Scanned) Add(run, ScanVerdict.Scan, unreadable.Query, unreadable.Query, unreadable.Note, null, unreadable.Operation, isRun: true);
             return;
         }
+        if (ProfileEntryParser.Parse(json) is not { } op) return;
 
         if (!op.IsGetMore) watched.Queries++;
-        var (verdict, note) = CollectionScanRule.Judge(op);
+        var expanded = ViewDefinition.Expand(op, views);
+        var (verdict, note) = CollectionScanRule.Judge(expanded);
         if (verdict == ScanVerdict.None) return;
 
         var shape = QueryShape.From(op);
-        if (!run.Scans.TryGetValue((verdict, shape.Key, note), out var scans))
-            run.Scans[(verdict, shape.Key, note)] = scans = new Scans(shape, op, note);
-        if (!op.IsGetMore) scans.Runs++;
+        var isView = !ReferenceEquals(expanded, op);
+        if (isView) note = $"{op.Collection} is a view, so the index belongs on the collection behind it. {note}".TrimEnd();
+        Add(run, verdict, shape.Key, shape.Summary, note,
+            verdict == ScanVerdict.Scan && !isView ? QueryCheckReport.SuggestIndex(shape) : null, op, !op.IsGetMore);
+    }
+
+    private static void Add(Run run, ScanVerdict verdict, string key, string query, string? note, string? index, ProfiledOperation op, bool isRun)
+    {
+        if (!run.Scans.TryGetValue((verdict, $"{op.Database}.{op.Collection}|{key}", note), out var scans))
+            run.Scans[(verdict, $"{op.Database}.{op.Collection}|{key}", note)] = scans = new Scans(query, note, index, op);
+        if (isRun) scans.Runs++;
         if (op.DocsExamined > scans.Worst.DocsExamined) scans.Worst = op;
     }
 
@@ -264,19 +277,19 @@ public sealed class QueryCheckSession(IMongoAdmin admin, SetupOptions options, T
         }
 
         List<ScannedQuery> Of(ScanVerdict verdict) => run.Scans.Where(s => s.Key.Verdict == verdict)
+            .OrderByDescending(s => s.Value.Worst.DocsExamined).ThenBy(s => s.Key.Shape, StringComparer.Ordinal)
             .Select(s => s.Value)
-            .OrderByDescending(s => s.Worst.DocsExamined).ThenBy(s => s.Shape.Key, StringComparer.Ordinal)
             .Select(s => new ScannedQuery
             {
-                Database = s.Shape.Database,
-                Collection = s.Shape.Collection,
-                Query = s.Shape.Summary,
+                Database = s.Worst.Database,
+                Collection = s.Worst.Collection,
+                Query = s.Query,
                 Runs = Math.Max(s.Runs, 1),
                 DocsExamined = s.Worst.DocsExamined,
                 Returned = s.Worst.Returned,
                 AppName = s.Worst.AppName,
                 Note = s.Note,
-                SuggestedIndex = verdict == ScanVerdict.Scan ? QueryCheckReport.SuggestIndex(s.Shape) : null,
+                SuggestedIndex = s.SuggestedIndex,
             }).ToList();
 
         var scans = Of(ScanVerdict.Scan).ToLookup(s => allowedCollections.Contains(s.Namespace));

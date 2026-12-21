@@ -1,5 +1,6 @@
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
+using LocalAtlas.Core.QueryCheck;
 using MongoDB.Bson;
 
 namespace LocalAtlas.Core.Tests;
@@ -77,6 +78,9 @@ public sealed class FakeMongoAdmin : IMongoAdmin
         Profile.Remove(database);
         ProfilingLevels[database] = levelAfter;
     }
+
+    public List<ViewDefinition> Views { get; } = [];
+    public Task<IReadOnlyList<ViewDefinition>> ListViewsAsync(string database, CancellationToken ct) => Task.FromResult<IReadOnlyList<ViewDefinition>>(Views);
 
     public Task WriteProfileMarkerAsync(string database, string marker, CancellationToken ct)
     {
