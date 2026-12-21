@@ -16,7 +16,11 @@ if [ "$variant" = split ]; then
   docker run --rm --entrypoint sh "mongodb/mongodb-community-search:${MONGOT_VERSION:-1.80.0}" -c 'id; ls -la /mongot-on-prem | head -30'
 fi
 
+section "disk before"
+df -h / | tail -1
+
 section "compose up"
+docker compose pull -q
 start=$(date +%s)
 docker compose up -d --wait --wait-timeout 240; up_rc=$?
 echo "up rc=$up_rc after $(( $(date +%s) - start ))s"
@@ -82,6 +86,8 @@ cid=$(docker compose ps -q "$MONGOT_SVC")
 for url in "http://127.0.0.1:9946/metrics" "http://127.0.0.1:8080/health" "http://127.0.0.1:8080/ready"; do
   echo "--- $url"; docker run --rm --network "container:$cid" curlimages/curl:latest -s -m 10 -w '\n[http %{http_code}]\n' "$url" | grep -v '^#' | cut -c1-160 | head -8
 done
+echo "--- heap, disk and index metrics"
+docker run --rm --network "container:$cid" curlimages/curl:latest -s -m 10 "http://127.0.0.1:9946/metrics" | grep -v '^#' | grep -i -E 'jvm_memory_max_bytes.*heap|disk|indexSizeBytes|numLuceneDocs|replicationLagMs|initialSync|paus' | cut -c1-240 | head -40 || true
 echo "--- metric names (distinct)"
 docker run --rm --network "container:$cid" curlimages/curl:latest -s -m 10 "http://127.0.0.1:9946/metrics" | grep -v '^#' | sed -E 's/[{ ].*//' | sort -u | wc -l
 
@@ -114,14 +120,17 @@ section "memory at idle"
 sleep 20
 docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}'
 
+section "mongot logs before restart (first 45 lines, then anything about disk/pause)"
+docker compose logs --no-color "$MONGOT_SVC" 2>&1 | grep -i -E 'mongot|search' | grep -v -E '"c":"(NETWORK|ACCESS|-)"' | head -45 | cut -c1-420
+docker compose logs --no-color "$MONGOT_SVC" 2>&1 | grep -i -E 'disk|paus|utiliz|threshold' | grep -v 'Retrying in' | head -15 | cut -c1-600
+
 section "restart survives (down without -v, up again)"
 docker compose down >/dev/null 2>&1
 docker compose up -d --wait --wait-timeout 240; echo "second up rc=$?"
 msh --eval 'const d = db.getSiblingDB("spike"); let idx; for (let i = 0; i < 60; i++) { try { idx = d.items.getSearchIndexes()[0]; if (idx && idx.queryable) break; } catch (e) {} sleep(2000); } print("after restart: " + (idx ? idx.status : "none") + " docs=" + d.items.countDocuments({}));'
 
 section "logs (tail)"
-docker compose logs --no-color --tail 60 2>&1 | cut -c1-400
-[ "$variant" = split ] && { echo "--- mongot full head"; docker compose logs --no-color mongot 2>&1 | head -40 | cut -c1-400; }
+docker compose logs --no-color --tail 400 2>&1 | grep -v -E '"c":"(NETWORK|ACCESS|-)"' | tail -25 | cut -c1-400
 
 echo; echo "RESULT variant=$variant up_rc=$up_rc core_rc=$core_rc"
 [ "$core_rc" = 0 ]

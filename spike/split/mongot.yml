@@ -7,8 +7,6 @@ syncSource:
       authSource: "admin"
       tls:
         enabled: false
-    replicationReader:
-      readPreference: "secondaryPreferred"
 storage:
   dataPath: "/data/mongot"
 server:

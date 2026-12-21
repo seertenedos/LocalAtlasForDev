@@ -14,7 +14,16 @@ jobs:
       fail-fast: false
       matrix:
         variant: [atlas-local, split]
+        free_disk: [true]
+        include:
+          - variant: split
+            free_disk: false
     steps:
       - uses: actions/checkout@v4
+      - name: Free runner disk space
+        if: matrix.free_disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
       - name: Probe ${{ matrix.variant }}
         run: spike/check.sh ${{ matrix.variant }}
