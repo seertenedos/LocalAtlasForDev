@@ -30,21 +30,31 @@ public sealed class InMemoryMetricHistory : IMetricHistory
         }
     }
 
-    public void Record(string series, double value)
+    public void Record(string series, double value) => RecordBatch([new(series, value)]);
+
+    public void RecordBatch(IEnumerable<KeyValuePair<string, double>> values)
     {
-        ArgumentException.ThrowIfNullOrEmpty(series);
+        ArgumentNullException.ThrowIfNull(values);
+        var batch = values.ToArray();
+        foreach (var (series, _) in batch)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(series, nameof(values));
+        }
         var now = _clock.GetUtcNow();
+        var cutoff = now - _retention;
         lock (_gate)
         {
-            if (!_series.TryGetValue(series, out var list))
+            foreach (var (series, value) in batch)
             {
-                _series[series] = list = new LinkedList<MetricPoint>();
-            }
-            list.AddLast(new MetricPoint(now, value));
-            var cutoff = now - _retention;
-            while (list.First is { } first && first.Value.Timestamp < cutoff)
-            {
-                list.RemoveFirst();
+                if (!_series.TryGetValue(series, out var list))
+                {
+                    _series[series] = list = new LinkedList<MetricPoint>();
+                }
+                list.AddLast(new MetricPoint(now, value));
+                while (list.First is { } first && first.Value.Timestamp < cutoff)
+                {
+                    list.RemoveFirst();
+                }
             }
         }
     }
