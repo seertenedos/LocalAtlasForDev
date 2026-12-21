@@ -38,7 +38,7 @@ public sealed class InMemoryMetricHistory : IMetricHistory
         var batch = values.ToArray();
         foreach (var (series, _) in batch)
         {
-            ArgumentException.ThrowIfNullOrEmpty(series, nameof(values));
+            ArgumentException.ThrowIfNullOrEmpty(series);
         }
         var now = _clock.GetUtcNow();
         var cutoff = now - _retention;
