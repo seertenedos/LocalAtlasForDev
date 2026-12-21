@@ -102,6 +102,22 @@ public class ResourceUsageMonitorTests
     }
 
     [Fact]
+    public async Task One_database_failing_keeps_memory_and_the_other_databases()
+    {
+        var (m, a, t, _) = Make();
+        Seed(a, t);
+        a.Collections["gone"] = [];
+        a.DbStatsFailures["gone"] = new MongoAdminException(MongoAdminFailure.CommandFailed, "ns not found");
+
+        await m.CollectOnceAsync(default);
+        var u = m.Latest!;
+
+        Assert.NotNull(u.MongodMemory!.ResidentBytes);
+        Assert.Equal(["shop"], u.Databases!.Select(d => d.Name));
+        Assert.Contains(u.Problems, p => p.Contains("gone") && p.Contains("ns not found"));
+    }
+
+    [Fact]
     public async Task Mongot_failure_still_reports_mongod_and_says_why()
     {
         var (m, a, t, _) = Make();

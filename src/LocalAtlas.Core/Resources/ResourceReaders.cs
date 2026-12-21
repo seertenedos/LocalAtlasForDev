@@ -68,7 +68,10 @@ public static class MongotResourceReader
     private const string JvmUsed = "jvm_memory_used_bytes";
     private const string JvmMax = "jvm_memory_max_bytes";
 
-    /// <summary>mongot 1.80 prefixes every name with "mongot_"; names without it are accepted too.</summary>
+    /// <summary>
+    /// mongot 1.80 prefixes every name with "mongot_". Memory and the all-generations index total also accept names
+    /// without it; the per-index figures come from <see cref="SearchIndexMetrics"/>, which needs the 1.80 names.
+    /// </summary>
     public static MongotResources FromSamples(IEnumerable<MetricSample> samples)
     {
         ArgumentNullException.ThrowIfNull(samples);
@@ -77,7 +80,7 @@ public static class MongotResourceReader
         var memory = new MongotMemory(
             Sum(list, Resident, _ => true),
             Sum(list, JvmUsed, s => Area(s) == "heap"),
-            // G1 reports -1 (no limit) for eden and survivor; the old generation's max is the -Xmx cap.
+            // G1 (mongot's collector) reports -1 (no limit) for eden and survivor; the old generation's max is the -Xmx cap.
             Sum(list, JvmMax, s => Area(s) == "heap" && s.Value > 0),
             Sum(list, JvmUsed, s => Area(s) == "nonheap"));
 

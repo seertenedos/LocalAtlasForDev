@@ -48,7 +48,7 @@ else
                  Format="@(v => v >= 1 ? "yes" : "no")" Min="0" Max="1" />
     @foreach (var name in InterestingMongotSeries())
     {
-        <MetricChart @key="name" Title="@name" Series="@name" Points="Points(name)" Format="@(name.Contains("bytes") ? Bytes : (v => v.ToString("0.##")))" />
+        <MetricChart @key="name" Title="@ChartTitles.For(name)" Series="@name" Points="Points(name)" Format="@(name.Contains("bytes") ? Bytes : (v => v.ToString("0.##")))" />
     }
 </section>
 

@@ -24,21 +24,36 @@ public sealed class ResourceUsageMonitor(
         var problems = new List<string>();
 
         MongodMemory? memory = null;
-        List<DatabaseSize>? databases = null;
         try
         {
             memory = MongodMemoryReader.FromServerStatus(await mongo.GetServerStatusAsync(ct));
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            problems.Add($"Could not read MongoDB memory: {e.Message}");
+        }
+
+        List<DatabaseSize>? databases = null;
+        try
+        {
+            var names = (await mongo.ListDatabasesAsync(ct)).Where(n => !UserDatabases.IsSystem(n)).Order(StringComparer.Ordinal);
             databases = [];
-            foreach (var name in (await mongo.ListDatabasesAsync(ct)).Where(n => !UserDatabases.IsSystem(n)).Order(StringComparer.Ordinal))
+            foreach (var name in names)
             {
-                databases.Add(DatabaseSizeReader.FromDbStats(name, await mongo.GetDbStatsAsync(name, ct)));
+                try
+                {
+                    databases.Add(DatabaseSizeReader.FromDbStats(name, await mongo.GetDbStatsAsync(name, ct)));
+                }
+                catch (Exception e) when (!ct.IsCancellationRequested)
+                {
+                    // A database dropped since listDatabases, say. The others still count.
+                    problems.Add($"Could not read the size of database {name}: {e.Message}");
+                }
             }
         }
-        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        catch (Exception e) when (!ct.IsCancellationRequested)
         {
-            memory = null;
-            databases = null;
-            problems.Add($"Could not read MongoDB figures: {e.Message}");
+            problems.Add($"Could not list MongoDB databases: {e.Message}");
         }
 
         MongotResources? search = null;
@@ -46,7 +61,7 @@ public sealed class ResourceUsageMonitor(
         {
             search = MongotResourceReader.FromSamples(await mongot.GetMetricsAsync(ct));
         }
-        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        catch (Exception e) when (!ct.IsCancellationRequested)
         {
             problems.Add($"Could not read search (mongot) figures: {e.Message}");
         }

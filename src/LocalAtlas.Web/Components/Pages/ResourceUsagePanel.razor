@@ -123,15 +123,12 @@
                 await InvokeAsync(StateHasChanged);
             }
         }
-        catch (OperationCanceledException)
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
         {
             // Circuit closed.
         }
     }
 
-    public void Dispose()
-    {
-        _cts.Cancel();
-        _cts.Dispose();
-    }
+    // The token source is cancelled but not disposed, so the refresh loop can never touch a disposed one.
+    public void Dispose() => _cts.Cancel();
 }

@@ -75,6 +75,7 @@ public sealed class FakeMongoAdmin : IMongoAdmin
     public Task ResizeProfileCollectionAsync(string database, long bytes, CancellationToken ct) => Task.CompletedTask;
     public BsonDocument ServerStatus { get; set; } = new();
     public Dictionary<string, BsonDocument> DbStats { get; } = [];
+    public Dictionary<string, Exception> DbStatsFailures { get; } = [];
 
     public Task<BsonDocument> GetServerStatusAsync(CancellationToken ct)
     {
@@ -85,6 +86,7 @@ public sealed class FakeMongoAdmin : IMongoAdmin
     public Task<BsonDocument> GetDbStatsAsync(string database, CancellationToken ct)
     {
         ThrowIfFailing();
+        if (DbStatsFailures.TryGetValue(database, out var failure)) throw failure;
         return Task.FromResult(DbStats.GetValueOrDefault(database) ?? new BsonDocument());
     }
     public Task<IReadOnlyList<BsonDocument>> ListIndexesAsync(string database, string collection, CancellationToken ct) =>
