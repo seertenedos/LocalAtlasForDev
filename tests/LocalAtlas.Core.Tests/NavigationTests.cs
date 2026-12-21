@@ -29,8 +29,8 @@ public class NavigationTests
     }
 
     [Fact]
-    public void Only_backups_is_marked_as_coming_soon()
+    public void No_page_is_marked_as_coming_soon()
     {
-        Assert.Equal(["Backups"], NavItems.All.Where(i => i.ComingSoon).Select(i => i.Title));
+        Assert.DoesNotContain(NavItems.All, i => i.ComingSoon);
     }
 }

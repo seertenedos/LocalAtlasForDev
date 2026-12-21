@@ -13,6 +13,6 @@ public static class NavItems
         new("Search indexes", "/search-indexes"),
         new("Slow queries", "/slow-queries"),
         new("Index advice", "/index-advice"),
-        new("Backups", "/backups", ComingSoon: true),
+        new("Backups", "/backups"),
     ];
 }

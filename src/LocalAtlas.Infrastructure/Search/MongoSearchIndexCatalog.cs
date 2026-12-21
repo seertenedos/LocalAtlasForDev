@@ -1,5 +1,6 @@
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
+using LocalAtlas.Core.Queries;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using DriverSearchIndexType = MongoDB.Driver.SearchIndexType;
@@ -11,7 +12,6 @@ public sealed class MongoSearchIndexCatalog(IMongoClient client) : ISearchIndexC
 {
     private const int NamespaceNotFound = 26;
     private const int NamespaceExists = 48;
-    private static readonly HashSet<string> SystemDatabases = new(StringComparer.Ordinal) { "admin", "local", "config" };
 
     public async Task<IReadOnlyList<SearchIndexInfo>> ListAsync(string database, string collection, CancellationToken ct)
     {
@@ -53,7 +53,7 @@ public sealed class MongoSearchIndexCatalog(IMongoClient client) : ISearchIndexC
     public async Task<IReadOnlyList<MongoNamespace>> ListCollectionsAsync(CancellationToken ct)
     {
         var dbCursor = await client.ListDatabaseNamesAsync(ct);
-        var databases = (await dbCursor.ToListAsync(ct)).Where(d => !SystemDatabases.Contains(d)).Order(StringComparer.Ordinal);
+        var databases = (await dbCursor.ToListAsync(ct)).Where(d => !UserDatabases.IsSystem(d)).Order(StringComparer.Ordinal);
         var result = new List<MongoNamespace>();
         foreach (var db in databases)
         {

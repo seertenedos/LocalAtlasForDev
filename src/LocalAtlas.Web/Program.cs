@@ -1,11 +1,14 @@
+using System.Text.Json.Serialization;
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
 using LocalAtlas.Core.Setup;
 using LocalAtlas.Core.Queries;
 using LocalAtlas.Infrastructure;
+using LocalAtlas.Infrastructure.Backups;
 using LocalAtlas.Infrastructure.Metrics;
 using LocalAtlas.Infrastructure.Mongo;
 using LocalAtlas.Infrastructure.Mongot;
+using LocalAtlas.Web.Endpoints;
 using LocalAtlas.Web.Components;
 using LocalAtlas.Web.Setup;
 using LocalAtlas.Web.Queries;
@@ -18,8 +21,11 @@ builder.Services.AddLocalAtlasInfrastructure(
     builder.Configuration.GetSection("LocalAtlas:Mongot").Get<MongotOptions>(),
     builder.Configuration.GetSection(MongoOptions.SectionName).Get<MongoOptions>(),
     builder.Configuration.GetSection("LocalAtlas:Metrics").Get<MetricsOptions>(),
-    builder.Configuration.GetSection(SetupOptions.SectionName).Get<SetupOptions>());
+    builder.Configuration.GetSection(SetupOptions.SectionName).Get<SetupOptions>(),
+    builder.Configuration.GetSection(BackupOptions.SectionName).Get<BackupOptions>());
 builder.Services.AddHostedService<SetupRunner>();
+// Enums as names in the JSON endpoints, so scripts read "Backup" rather than 0.
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // Slow queries: one in-memory log for the app, filled from the profiler by a background poller.
 builder.Services.AddSingleton<SlowQueryLog>();
@@ -60,6 +66,7 @@ app.MapGet("/healthz/setup", (SetupState state) =>
     };
     return Results.Json(body, statusCode: report?.AllDone == true ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
 });
+app.MapBackupEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

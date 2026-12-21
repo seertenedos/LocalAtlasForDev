@@ -1,7 +1,9 @@
+using LocalAtlas.Core.Backups;
 using LocalAtlas.Core.Metrics;
 using LocalAtlas.Core.Ports;
 using LocalAtlas.Core.Setup;
 using LocalAtlas.Core.Search;
+using LocalAtlas.Infrastructure.Backups;
 using LocalAtlas.Infrastructure.Metrics;
 using LocalAtlas.Infrastructure.Mongo;
 using LocalAtlas.Infrastructure.Mongot;
@@ -17,7 +19,8 @@ public static class ServiceCollectionExtensions
     /// <summary>Registers the adapters. Options default to the compose stack's values when not given.</summary>
     public static IServiceCollection AddLocalAtlasInfrastructure(
         this IServiceCollection services, MongotOptions? mongot = null, MongoOptions? mongo = null,
-        MetricsOptions? metrics = null, SetupOptions? setup = null)
+        MetricsOptions? metrics = null, SetupOptions? setup = null,
+        BackupOptions? backups = null)
     {
         services.AddSingleton(mongot ?? new MongotOptions());
         services.AddHttpClient<IMongotClient, MongotHttpClient>()
@@ -43,6 +46,16 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(metrics ?? new MetricsOptions());
         services.AddSingleton<MetricsCollector>();
         services.AddHostedService<MetricsPollingService>();
+
+        services.AddSingleton(backups ?? new BackupOptions());
+        services.AddSingleton<IBackupStore, FileSystemBackupStore>();
+        services.AddSingleton<IMongoTools, MongoToolRunner>();
+        services.AddSingleton(sp => new BackupServiceOptions
+        {
+            // The setup check's own scratch database is not user data.
+            ExcludedDatabases = [sp.GetRequiredService<SetupOptions>().ProbeDatabase],
+        });
+        services.AddSingleton<BackupService>();
         return services;
     }
 }
