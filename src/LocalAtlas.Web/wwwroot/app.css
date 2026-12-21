@@ -57,3 +57,22 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .nav-menu .badge { margin-left: .4rem; font-size: .7rem; background: #44575c; border-radius: .6rem; padding: .05rem .4rem; }
 .content { flex: 1; padding: 1.5rem 2rem; min-width: 0; }
 @media (max-width: 40rem) { .shell { flex-direction: column; } .nav-menu { width: auto; } }
+
+/* Slow queries and Index advice */
+.lead { max-width: 60rem; color: #333; }
+.muted { color: #5c6c70; font-size: .9rem; }
+.toolbar { display: flex; gap: 1rem; align-items: center; }
+.notice { background: #eef5f6; border-left: 4px solid #00684a; padding: .6rem .9rem; max-width: 60rem; }
+.notice.error { background: #fdecea; border-left-color: #b32121; }
+table.data { border-collapse: collapse; width: 100%; margin: .5rem 0 1rem; }
+table.data th, table.data td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid #dde5e7; vertical-align: top; }
+table.data th { font-size: .85rem; color: #44575c; }
+table.data .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.data td.bad { color: #b32121; font-weight: 600; }
+.flag { display: inline-block; font-size: .75rem; border-radius: .6rem; padding: .05rem .45rem; margin-left: .3rem; background: #dde5e7; color: #1b2a2f; }
+.flag.bad { background: #fdecea; color: #b32121; }
+.content code { overflow-wrap: anywhere; }
+.content pre { background: #f4f7f8; padding: .5rem .7rem; overflow-x: auto; margin: .4rem 0; }
+.examples { margin: .4rem 0 .6rem; }
+.card { border: 1px solid #dde5e7; border-radius: .4rem; padding: .2rem 1rem .6rem; margin: .8rem 0; max-width: 70rem; }
+.card h3 { margin: .7rem 0 .3rem; font-size: 1.05rem; }

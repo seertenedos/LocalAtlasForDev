@@ -1,6 +1,155 @@
 @page "/slow-queries"
+@rendermode InteractiveServer
+@implements IDisposable
+@using LocalAtlas.Core.Queries
+@using LocalAtlas.Web.Queries
+@inject SlowQueryMonitor Monitor
 
 <PageTitle>Slow queries · LocalAtlas</PageTitle>
 
 <h1>Slow queries</h1>
-<p>Coming in a later change: slow query ranking from the database profiler.</p>
+<p class="lead">
+    Every profiled query, grouped by shape and ranked by documents examined per document returned.
+    Development data is small, so time says little. A query that reads 50 documents to return 1 will be slow on real data.
+</p>
+
+@if (Monitor.Status.LastError is { } error)
+{
+    <p class="notice error">The profiler could not be read: @error</p>
+}
+
+<p class="toolbar">
+    <button type="button" @onclick="Clear">Clear and start again</button>
+    @if (Monitor.Status.LastSuccess is { } last)
+    {
+        <span class="muted">Profiler last read @Display.Time(last)</span>
+    }
+</p>
+
+@if (_report.Queries.Count == 0 && _report.SearchQueries.Count == 0)
+{
+    <p class="notice">
+        No queries have been profiled yet. Run your application against the database and they appear here within a few seconds.
+        Profiling is switched on for each database by <a href="/setup">Setup</a>.
+    </p>
+}
+
+@if (_report.Queries.Count > 0)
+{
+    <table class="data">
+        <thead>
+            <tr>
+                <th>Query shape</th>
+                <th class="num" title="Documents examined for each document returned. 1 is ideal.">Examined per returned</th>
+                <th class="num">Runs</th>
+                <th class="num">Docs examined</th>
+                <th class="num">Keys examined</th>
+                <th class="num">Returned</th>
+                <th class="num">Avg ms</th>
+                <th class="num">Total ms</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var q in _report.Queries)
+            {
+                <tr @key="q.Shape.Key">
+                    <td>
+                        <details>
+                            <summary><code>@q.Shape.Summary</code></summary>
+                            <QueryExamples Query="q" />
+                        </details>
+                        <div class="muted">
+                            @q.Shape.Database.@q.Shape.Collection
+                            @if (q.CollectionScan) { <span class="flag bad" title="No index was used. Every document was read.">Collection scan</span> }
+                            @if (q.InMemorySort) { <span class="flag bad" title="No index gave the sort order, so the server sorted in memory.">In-memory sort</span> }
+                            @if (q.ReturnsSummary) { <span class="flag" title="Returns a count, groups or distinct values, so a high ratio is expected.">Summary</span> }
+                            @if (q.Shape.HasCollation) { <span class="flag">Collation</span> }
+                        </div>
+                    </td>
+                    <td class="num @(q.ExaminedPerReturned >= 10 && !q.ReturnsSummary ? "bad" : "")">@Display.Ratio(q.ExaminedPerReturned)</td>
+                    <td class="num">@Display.Number(q.Executions)</td>
+                    <td class="num">@Display.Number(q.DocsExamined)</td>
+                    <td class="num">@Display.Number(q.KeysExamined)</td>
+                    <td class="num">@Display.Number(q.Returned)</td>
+                    <td class="num">@Display.Millis(q.AverageMillis)</td>
+                    <td class="num">@Display.Millis(q.TotalMillis)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="muted">For writes, "returned" is the number of documents matched or deleted. See <a href="/index-advice">Index advice</a> for suggested indexes.</p>
+}
+
+@if (_report.SearchQueries.Count > 0)
+{
+    <h2>Search queries</h2>
+    <p class="muted">
+        These are answered by the search engine (mongot), not by a collection index, so the database records no plan and
+        no documents examined for them. They are ranked by total time.
+    </p>
+    <table class="data">
+        <thead>
+            <tr>
+                <th>Query shape</th>
+                <th class="num">Runs</th>
+                <th class="num">Returned</th>
+                <th class="num">Avg ms</th>
+                <th class="num">Max ms</th>
+                <th class="num">Total ms</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var q in _report.SearchQueries)
+            {
+                <tr @key="q.Shape.Key">
+                    <td>
+                        <details>
+                            <summary><code>@q.Shape.Summary</code></summary>
+                            <QueryExamples Query="q" />
+                        </details>
+                        <div class="muted">@q.Shape.Database.@q.Shape.Collection <span class="flag">Search</span></div>
+                    </td>
+                    <td class="num">@Display.Number(q.Executions)</td>
+                    <td class="num">@Display.Number(q.Returned)</td>
+                    <td class="num">@Display.Millis(q.AverageMillis)</td>
+                    <td class="num">@Display.Millis(q.MaxMillis)</td>
+                    <td class="num">@Display.Millis(q.TotalMillis)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private SlowQueryReport _report = new([], []);
+
+    protected override void OnInitialized() => _report = Monitor.Snapshot();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        // The poller fills the log in the background. Redraw so new queries appear without a reload.
+        using var timer = new PeriodicTimer(SlowQueryPoller.Interval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_cts.Token))
+            {
+                _report = Monitor.Snapshot();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Circuit closed.
+        }
+    }
+
+    private void Clear()
+    {
+        Monitor.Clear();
+        _report = Monitor.Snapshot();
+    }
+
+    public void Dispose() => _cts.Cancel();
+}
