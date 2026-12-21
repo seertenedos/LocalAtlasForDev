@@ -44,3 +44,16 @@ h1:focus {
 .metric-chart-empty { color: #777; }
 .disk-warning { color: #8a5a00; }
 .disk-critical { color: #b00020; font-weight: 600; }
+
+/* App shell */
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.shell { display: flex; min-height: 100vh; }
+.nav-menu { width: 13rem; flex-shrink: 0; background: #1b2a2f; color: #fff; padding: 1rem 0; }
+.nav-menu .brand { font-weight: 600; font-size: 1.1rem; padding: 0 1rem 1rem; }
+.nav-menu ul { list-style: none; margin: 0; padding: 0; }
+.nav-menu a { display: block; padding: .5rem 1rem; color: #cfe0e4; text-decoration: none; }
+.nav-menu a:hover { background: #263b41; color: #fff; }
+.nav-menu a.active { background: #00684a; color: #fff; }
+.nav-menu .badge { margin-left: .4rem; font-size: .7rem; background: #44575c; border-radius: .6rem; padding: .05rem .4rem; }
+.content { flex: 1; padding: 1.5rem 2rem; min-width: 0; }
+@media (max-width: 40rem) { .shell { flex-direction: column; } .nav-menu { width: auto; } }

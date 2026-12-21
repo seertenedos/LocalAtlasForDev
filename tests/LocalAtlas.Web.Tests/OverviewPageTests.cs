@@ -8,7 +8,7 @@ public class OverviewPageTests(WebApplicationFactory<Program> factory) : IClassF
     [Fact]
     public async Task Overview_renders_charts_and_the_disk_caveat()
     {
-        var response = await factory.CreateClient().GetAsync("/overview");
+        var response = await factory.CreateClient().GetAsync("/");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var html = await response.Content.ReadAsStringAsync();
         Assert.Contains("Overview", html);
@@ -20,7 +20,7 @@ public class OverviewPageTests(WebApplicationFactory<Program> factory) : IClassF
     [Fact]
     public async Task Overview_is_interactive_so_charts_refresh()
     {
-        var html = await factory.CreateClient().GetStringAsync("/overview");
+        var html = await factory.CreateClient().GetStringAsync("/");
         Assert.Contains("<!--Blazor:", html);
     }
 }

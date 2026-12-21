@@ -1,4 +1,4 @@
-@page "/overview"
+@page "/"
 @rendermode InteractiveServer
 @implements IDisposable
 @using LocalAtlas.Core.Metrics
@@ -8,9 +8,10 @@
 @inject IMetricHistory History
 @inject TimeProvider Clock
 
-<PageTitle>Overview - LocalAtlas</PageTitle>
+<PageTitle>Overview · LocalAtlas</PageTitle>
 
 <h1>Overview</h1>
+<p>Local MongoDB and Search oversight for development.</p>
 
 @{
     var snap = Collector.Latest;

@@ -1,0 +1,19 @@
+@using LocalAtlas.Core.Navigation
+
+<nav class="nav-menu" aria-label="Main">
+    <div class="brand">LocalAtlas</div>
+    <ul>
+        @foreach (var item in NavItems.All)
+        {
+            <li>
+                <NavLink href="@item.Href" Match="@(item.ExactMatch ? NavLinkMatch.All : NavLinkMatch.Prefix)">
+                    @item.Title
+                    @if (item.ComingSoon)
+                    {
+                        <span class="badge">Coming soon</span>
+                    }
+                </NavLink>
+            </li>
+        }
+    </ul>
+</nav>

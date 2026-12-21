@@ -19,8 +19,8 @@ services:
       JDK_JAVA_OPTIONS: ${MONGOT_JAVA_OPTIONS:--Xms512m -Xmx512m}
     ports:
       # Loopback only. The app UI is published here too because the app shares this network.
-      - "127.0.0.1:27017:27017"
-      - "127.0.0.1:5080:5080"
+      - "127.0.0.1:${LOCALATLAS_MONGO_PORT:-27017}:27017"
+      - "127.0.0.1:${LOCALATLAS_UI_PORT:-5080}:5080"
     volumes:
       - db:/data/db
       - configdb:/data/configdb
@@ -28,7 +28,6 @@ services:
 
   app:
     build: .
-    image: localatlas-app:dev
     # mongot's health (8080) and metrics (9946) listen on loopback only, so the app joins mongod's
     # network namespace to reach them as localhost. Ports are published on the mongod service.
     network_mode: "service:mongod"
