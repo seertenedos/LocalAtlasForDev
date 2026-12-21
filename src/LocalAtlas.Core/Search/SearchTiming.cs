@@ -11,7 +11,6 @@ public sealed record SearchPhase(string Name, double Milliseconds);
 /// </summary>
 public sealed record SearchTiming(
     IReadOnlyList<SearchPhase> Phases,
-    double? TotalMilliseconds,
     long? IndexedDocuments,
     long? Segments,
     long? VectorsCompared,
@@ -24,12 +23,12 @@ public sealed record SearchTiming(
         var engine = stages.SelectMany(s => s.Elements).Where(e => e.Value.IsBsonDocument)
             .Select(e => Child(e.Value.AsBsonDocument, "explain")).FirstOrDefault(e => e is not null);
 
-        var stats = Child(Child(engine, "query"), "stats");
+        var query = Child(engine, "query");
         var phases = new (string Name, double? Ms)[]
         {
-            ("Preparing and looking up", Millis(Child(stats, "context"))),
-            ("Matching", Millis(Child(stats, "match"))),
-            ("Scoring", Millis(Child(stats, "score"))),
+            ("Preparing and looking up", QueryMillis(query, "context")),
+            ("Matching", QueryMillis(query, "match")),
+            ("Scoring", QueryMillis(query, "score")),
             ("Collecting and sorting", Millis(Child(Child(engine, "collectors"), "allCollectorStats"))),
             ("Highlighting", Millis(Child(Child(engine, "highlight"), "stats"))),
             ("Building results", Millis(Child(Child(engine, "resultMaterialization"), "stats"))),
@@ -38,8 +37,6 @@ public sealed record SearchTiming(
         var vectorSegments = Array(engine, "luceneVectorSegmentStats");
         return new SearchTiming(
             phases.Where(p => p.Ms > 0).Select(p => new SearchPhase(p.Name, p.Ms!.Value)).ToList(),
-            // Each stage's estimate includes the stages before it, so the largest is the whole pipeline.
-            stages.Select(s => Number(s, "executionTimeMillisEstimate")).Max(),
             (long?)Number(lucene, "totalDocs"),
             (long?)Number(lucene, "totalSegments"),
             vectorSegments.Count == 0 ? null : (long)vectorSegments.Sum(s => Number(s, "visitedDocCount") ?? 0),
@@ -53,6 +50,19 @@ public sealed record SearchTiming(
         parent is not null && parent.TryGetValue(name, out var v) && v.IsBsonArray
             ? v.AsBsonArray.Where(x => x.IsBsonDocument).Select(x => x.AsBsonDocument).ToList()
             : [];
+
+    /// <summary>
+    /// The query is a tree: searching several fields gives one clause for each. The time can sit on the parent, on
+    /// the clauses or on both, so each level counts whichever is larger rather than adding a time twice.
+    /// </summary>
+    private static double QueryMillis(BsonValue? node, string part) => node switch
+    {
+        BsonDocument d when d.Contains("stats") =>
+            Math.Max(Millis(Child(Child(d, "stats"), part)) ?? 0, QueryMillis(Child(d, "args"), part)),
+        BsonDocument d => d.Values.Sum(v => QueryMillis(v, part)),
+        BsonArray a => a.Sum(v => QueryMillis(v, part)),
+        _ => 0,
+    };
 
     private static double? Millis(BsonDocument? stats) => Number(stats, "millisElapsed");
 

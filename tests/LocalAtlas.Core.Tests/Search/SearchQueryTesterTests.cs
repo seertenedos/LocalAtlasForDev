@@ -27,7 +27,7 @@ public class SearchQueryTesterTests
     public async Task A_search_returns_hits_count_and_timing()
     {
         _runner.Run = new SearchRun([new(new BsonDocument("_id", 1), 1.5)], BsonDocument.Parse("""{ "count": { "total": 7 } }"""), TimeSpan.FromMilliseconds(4));
-        _runner.Explain = BsonDocument.Parse("""{ "stages": [ { "x": { "explain": {} }, "executionTimeMillisEstimate": 3 } ] }""");
+        _runner.Explain = BsonDocument.Parse("""{ "stages": [ { "x": { "explain": { "collectors": { "allCollectorStats": { "millisElapsed": 3 } } } } } ] }""");
 
         var r = await Run(Index());
 
@@ -35,7 +35,7 @@ public class SearchQueryTesterTests
         Assert.Equal(7, r.MatchCount);
         Assert.False(r.MatchCountIsLowerBound);
         Assert.Equal(1.5, Assert.Single(r.Hits).Score);
-        Assert.Equal(3, r.Timing!.TotalMilliseconds);
+        Assert.Equal(3, Assert.Single(r.Timing!.Phases).Milliseconds);
         Assert.Null(r.MetaJson);
         Assert.Empty(r.Notes);
         Assert.Equal(("shop", "products", 10), (_runner.Requests[0].Database, _runner.Requests[0].Collection, _runner.Requests[0].Limit));
@@ -170,11 +170,23 @@ public class SearchQueryTesterTests
     }
 
     [Theory]
-    [InlineData(0, 1)]
+    [InlineData(0, 10)]
+    [InlineData(1, 1)]
     [InlineData(10, 10)]
     [InlineData(5000, SearchQueryInput.MaxLimit)]
     public void The_number_of_results_is_capped(int asked, int expected) =>
         Assert.Equal(expected, new SearchQueryInput { Limit = asked }.EffectiveLimit);
+
+    [Fact]
+    public void An_index_listed_on_a_view_and_its_collection_is_recognised_by_its_id()
+    {
+        var onCollection = Index() with { Id = "1" };
+        var onView = onCollection with { Collection = "view" };
+        var other = onCollection with { Name = "b", Id = "2" };
+        Assert.Equal(["shop.view"], SearchQueryTester.AlsoListedOn(onCollection, [onCollection, onView, other]));
+        Assert.Empty(SearchQueryTester.AlsoListedOn(other, [onCollection, onView, other]));
+        Assert.Empty(SearchQueryTester.AlsoListedOn(onView with { Id = null }, [onCollection with { Id = null }]));
+    }
 
     [Fact]
     public async Task Indexes_come_from_the_catalog()
@@ -213,7 +225,7 @@ public class SearchQueryTesterTests
         public Task<BsonDocument> ExplainAsync(SearchQueryRequest request, CancellationToken ct) =>
             ExplainFailure is { } e ? Task.FromException<BsonDocument>(e) : Task.FromResult(Explain);
 
-        public Task<SampleVector?> FindVectorAsync(string database, string collection, string path, IReadOnlyList<BsonValue> ids, CancellationToken ct) =>
+        public Task<SampleVector?> FindVectorAsync(string database, string collection, string path, int? dimensions, IReadOnlyList<BsonValue> ids, CancellationToken ct) =>
             SampleFailure is { } e ? Task.FromException<SampleVector?>(e) : Task.FromResult(Sample);
     }
 }

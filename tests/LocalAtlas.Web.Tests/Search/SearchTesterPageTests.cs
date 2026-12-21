@@ -114,20 +114,57 @@ public class SearchTesterPageTests : BunitContext
         cut.WaitForAssertion(() => Assert.Equal("blue", cut.Find("#st-text").GetAttribute("value")));
     }
 
+    [Fact]
+    public void The_index_cannot_be_changed_while_a_search_runs()
+    {
+        AddIndexes();
+        _runner.Pending = new();
+        var cut = RenderLoaded();
+        cut.Find("#st-text").Change("blue");
+        cut.Find("#st-form").Submit();
+        cut.WaitForAssertion(() => Assert.True(cut.Find("#st-index").HasAttribute("disabled")));
+
+        _runner.Pending.SetResult(_runner.Run);
+        cut.WaitForAssertion(() => Assert.False(cut.Find("#st-index").HasAttribute("disabled")));
+        Assert.NotNull(cut.Find("#st-summary"));
+    }
+
+    [Fact]
+    public void A_failed_vector_lookup_is_shown_and_the_json_starts_from_the_index()
+    {
+        AddIndexes();
+        var cut = RenderLoaded();
+        cut.Find("#st-index").Change("app.items/vec");
+        cut.Find("#st-toggle-json").Click();
+        cut.WaitForAssertion(() => Assert.Contains("usable vector in 'emb'", cut.Find("#st-errors").TextContent));
+        Assert.Contains("\"path\": \"emb\"", cut.Find("#st-json").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void An_index_shared_with_a_view_carries_a_warning()
+    {
+        AddIndexes();
+        _catalog.Indexes[0] = _catalog.Indexes[0] with { Id = "1" };
+        _catalog.Indexes.Add(_catalog.Indexes[0] with { Collection = "cheap_items" });
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/search-tester?index=app.items%2Ftext");
+        Assert.Contains("app.cheap_items", RenderLoaded().Find("#st-view-note").TextContent);
+    }
+
     private sealed class FakeRunner : ISearchQueryRunner
     {
         public SearchRun Run { get; set; } = new([], null, TimeSpan.Zero);
+        public TaskCompletionSource<SearchRun>? Pending { get; set; }
         public List<SearchQueryRequest> Requests { get; } = [];
 
         public Task<SearchRun> RunAsync(SearchQueryRequest request, CancellationToken ct)
         {
             Requests.Add(request);
-            return Task.FromResult(Run);
+            return Pending?.Task ?? Task.FromResult(Run);
         }
 
         public Task<BsonDocument> ExplainAsync(SearchQueryRequest request, CancellationToken ct) => Task.FromResult(new BsonDocument());
 
-        public Task<SampleVector?> FindVectorAsync(string database, string collection, string path, IReadOnlyList<BsonValue> ids, CancellationToken ct) =>
+        public Task<SampleVector?> FindVectorAsync(string database, string collection, string path, int? dimensions, IReadOnlyList<BsonValue> ids, CancellationToken ct) =>
             Task.FromResult<SampleVector?>(null);
     }
 }

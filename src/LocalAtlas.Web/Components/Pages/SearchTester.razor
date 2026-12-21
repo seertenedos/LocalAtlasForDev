@@ -32,7 +32,7 @@ else
     <form class="si-editor" id="st-form" @onsubmit="RunAsync">
         <div class="st-grid">
             <label class="st-wide">Index
-                <select id="st-index" value="@_key" @onchange="IndexChanged">
+                <select id="st-index" value="@_key" @onchange="IndexChanged" disabled="@_busy">
                     @foreach (var i in _indexes)
                     {
                         <option value="@Key(i)">@i.Database.@i.Collection / @i.Name (@DisplayFormat.TypeLabel(i.Type).ToLowerInvariant())</option>
@@ -68,6 +68,13 @@ else
                 <input id="st-limit" type="number" min="1" max="@SearchQueryInput.MaxLimit" @bind="_input.Limit" />
             </label>
         </div>
+        @if (SearchQueryTester.AlsoListedOn(_selected!, _indexes) is { Count: > 0 } others)
+        {
+            <p class="si-disk-warn" id="st-view-note">
+                MongoDB lists this index on @string.Join(", ", others) too, because one is a view of the other. Pick the one the
+                index was created on; the other can give few or no results.
+            </p>
+        }
         @if (!_input.UseJson && !IsVector)
         {
             <label class="bk-check"><input type="checkbox" id="st-fuzzy" @bind="_input.Fuzzy" disabled="@(_input.Match == SearchMatch.Phrase)" /> Allow one typo per word</label>
@@ -152,7 +159,7 @@ else
             <pre id="st-meta">@r.MetaJson</pre>
         }
 
-        @if (r.Timing is { } t)
+        @if (r.Timing is { Phases.Count: > 0 } t)
         {
             <h3>Where the time went</h3>
             <table class="data st-timing" id="st-timing">
@@ -160,10 +167,6 @@ else
                     @foreach (var phase in t.Phases)
                     {
                         <tr><td>@phase.Name</td><td class="num">@Ms(phase.Milliseconds)</td></tr>
-                    }
-                    @if (t.TotalMilliseconds is { } total)
-                    {
-                        <tr><td>Whole search inside MongoDB</td><td class="num">@(total < 1 ? "under 1 ms" : Ms(total))</td></tr>
                     }
                 </tbody>
             </table>
@@ -176,7 +179,7 @@ else
                 {
                     <text>@DisplayFormat.Count(compared) vectors were compared. </text>
                 }
-                These figures come from a second run with explain, so they differ a little from the time above. The first search after a restart is slower.
+                This is the search engine's own work, measured in a second run. The rest of the time above goes to MongoDB passing the search on and fetching the documents. The first search after a restart is slower.
             </p>
         }
 
@@ -259,15 +262,16 @@ else
         {
             var errors = new List<string>();
             var json = await Tester.ToJsonAsync(_selected!, _input, errors, _cts.Token);
-            // An empty form still opens the box, with an example to change.
+            // An incomplete form still opens the box, with a starting point to change. A failed vector lookup is worth showing.
             _input.Json = json ?? Example();
             _input.UseJson = true;
+            _errors = IsVector ? errors : [];
         });
     }
 
-    private string Example() => JsonText.Format(MongoDB.Bson.BsonDocument.Parse(IsVector
-        ? """{ "path": "embedding", "numCandidates": 200, "limit": 10, "queryVector": [0.1, 0.2] }"""
-        : """{ "text": { "query": "hello", "path": { "wildcard": "*" } } }"""));
+    private string Example() => JsonText.Format(IsVector
+        ? SearchStageBuilder.SimilarTo(_selected!.Name, _input.VectorPath.Trim(), new MongoDB.Bson.BsonArray(), _input.EffectiveLimit)
+        : MongoDB.Bson.BsonDocument.Parse("""{ "text": { "query": "hello", "path": { "wildcard": "*" } } }"""));
 
     private Task RunAsync() => WhileBusyAsync(async () =>
     {

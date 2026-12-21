@@ -12,6 +12,17 @@ public sealed record SearchIndexFields(
 {
     private static readonly SearchIndexFields None = new(false, [], [], []);
 
+    /// <summary>How many numbers a vector field holds, or null when the index does not say.</summary>
+    public static int? Dimensions(SearchIndexInfo index, string path)
+    {
+        ArgumentNullException.ThrowIfNull(index);
+        var fields = SearchIndexDefinitionValidator.Parse(index.DefinitionJson, [])?.GetValue("fields", BsonNull.Value) ?? BsonNull.Value;
+        return Documents(fields)
+            .Where(f => f.GetValue("path", BsonNull.Value) == path && f.TryGetValue("numDimensions", out var n) && n.IsNumeric)
+            .Select(f => (int?)f["numDimensions"].ToInt32())
+            .FirstOrDefault();
+    }
+
     public static SearchIndexFields Read(SearchIndexInfo index)
     {
         ArgumentNullException.ThrowIfNull(index);

@@ -30,6 +30,17 @@ public sealed class SearchQueryTester(ISearchIndexCatalog catalog, ISearchQueryR
 {
     public Task<SearchIndexListing> ListIndexesAsync(CancellationToken ct) => catalog.ListAllAsync(ct);
 
+    /// <summary>
+    /// The other namespaces that list this same index. MongoDB lists the indexes of a collection and of its views
+    /// on each of them, without saying where an index belongs, and searching the wrong one gives few or no results.
+    /// </summary>
+    public static IReadOnlyList<string> AlsoListedOn(SearchIndexInfo index, IEnumerable<SearchIndexInfo> all)
+    {
+        ArgumentNullException.ThrowIfNull(index);
+        return index.Id is null ? [] : all.Where(i => i.Id == index.Id && (i.Database, i.Collection) != (index.Database, index.Collection))
+            .Select(i => $"{i.Database}.{i.Collection}").ToList();
+    }
+
     public async Task<SearchQueryResult> RunAsync(SearchIndexInfo index, SearchQueryInput input, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(index);
@@ -95,15 +106,15 @@ public sealed class SearchQueryTester(ISearchIndexCatalog catalog, ISearchQueryR
             return null;
         }
         var ids = SearchStageBuilder.ParseIds(input.SimilarToId);
-        var sample = await runner.FindVectorAsync(index.Database, index.Collection, path, ids, ct);
+        var sample = await runner.FindVectorAsync(index.Database, index.Collection, path, SearchIndexFields.Dimensions(index, path), ids, ct);
         if (sample is null)
         {
             errors.Add(ids.Count == 0
-                ? $"No document in {index.Database}.{index.Collection} has a vector in '{path}'."
-                : $"No document with _id {input.SimilarToId.Trim()} has a vector in '{path}'.");
+                ? $"No document in {index.Database}.{index.Collection} has a usable vector in '{path}'."
+                : $"No document with _id {input.SimilarToId.Trim()} has a usable vector in '{path}'.");
             return null;
         }
-        notes.Add($"Comparing with the vector of document {SearchHitView.IdText(sample.DocumentId)}, which should come first.");
+        notes.Add($"Comparing with the vector of document {SearchHitView.IdText(sample.DocumentId)}.");
         return SearchStageBuilder.SimilarTo(index.Name, path, sample.Vector, input.EffectiveLimit);
     }
 

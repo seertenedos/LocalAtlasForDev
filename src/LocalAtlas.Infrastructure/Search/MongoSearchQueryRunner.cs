@@ -63,9 +63,14 @@ public sealed class MongoSearchQueryRunner(IMongoClient client) : ISearchQueryRu
         }, cancellationToken: ct));
 
     public Task<SampleVector?> FindVectorAsync(
-        string database, string collection, string path, IReadOnlyList<BsonValue> ids, CancellationToken ct) => Guard(async () =>
+        string database, string collection, string path, int? dimensions, IReadOnlyList<BsonValue> ids, CancellationToken ct) => Guard(async () =>
     {
-        var filter = new BsonDocument(path, new BsonDocument("$exists", true));
+        var list = dimensions is { } n ? new BsonDocument("$size", n) : new BsonDocument("$type", "array");
+        var filter = new BsonDocument("$or", new BsonArray
+        {
+            new BsonDocument(path, list),
+            new BsonDocument(path, new BsonDocument("$type", "binData")),
+        });
         if (ids.Count > 0)
         {
             filter["_id"] = new BsonDocument("$in", new BsonArray(ids));

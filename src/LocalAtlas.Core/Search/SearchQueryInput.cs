@@ -6,6 +6,7 @@ public enum SearchMatch { Words, Phrase, Autocomplete }
 public sealed class SearchQueryInput
 {
     public const int MaxLimit = 50;
+    private const int DefaultLimit = 10;
 
     public string Text { get; set; } = "";
     /// <summary>Comma-separated field paths. Empty means every text field in the index.</summary>
@@ -20,6 +21,7 @@ public sealed class SearchQueryInput
     public bool UseJson { get; set; }
     public string Json { get; set; } = "";
 
-    public int Limit { get; set; } = 10;
-    public int EffectiveLimit => Math.Clamp(Limit, 1, MaxLimit);
+    public int Limit { get; set; } = DefaultLimit;
+    /// <summary>A cleared box arrives as 0, which means the default.</summary>
+    public int EffectiveLimit => Limit < 1 ? DefaultLimit : Math.Min(Limit, MaxLimit);
 }

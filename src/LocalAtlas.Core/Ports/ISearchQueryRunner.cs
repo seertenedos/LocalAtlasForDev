@@ -16,7 +16,9 @@ public interface ISearchQueryRunner
 
     /// <summary>
     /// The value of <paramref name="path"/> in the document whose _id is one of <paramref name="ids"/>, or in any
-    /// document that has the field when ids is empty. Null when there is none.
+    /// document when ids is empty. Only a list of numbers of the right length, or a binary vector, counts.
+    /// Null when there is none.
     /// </summary>
-    Task<SampleVector?> FindVectorAsync(string database, string collection, string path, IReadOnlyList<BsonValue> ids, CancellationToken ct);
+    Task<SampleVector?> FindVectorAsync(
+        string database, string collection, string path, int? dimensions, IReadOnlyList<BsonValue> ids, CancellationToken ct);
 }

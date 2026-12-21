@@ -100,6 +100,9 @@ public sealed class MongoSearchQueryRunnerIntegrationTests : IAsyncLifetime
     [IntegrationFact]
     public async Task Vector_searches_find_the_source_document_first()
     {
+        // Neither of these can be the "any document" sample: one has no vector, the other has the wrong length.
+        await Client.GetDatabase(_db).GetCollection<BsonDocument>("items").InsertManyAsync(
+            [new() { { "_id", -2 }, { "embedding", BsonNull.Value } }, new() { { "_id", -1 }, { "embedding", new BsonArray { 1.0, 2.0 } } }]);
         await SeedAsync();
         var index = await CreateAsync("vec", SearchIndexType.VectorSearch,
             """{ "fields": [ { "type": "vector", "path": "embedding", "numDimensions": 3, "similarity": "cosine" } ] }""");
@@ -110,7 +113,8 @@ public sealed class MongoSearchQueryRunnerIntegrationTests : IAsyncLifetime
         Assert.Equal("7", r.Hits[0].Id);
         Assert.NotNull(r.Timing);
 
-        Assert.True((await Run(index, new SearchQueryInput { VectorPath = "embedding" })).Succeeded);
+        var any = await Run(index, new SearchQueryInput { VectorPath = "embedding" });
+        Assert.True(any.Succeeded, string.Join(" ", any.Errors));
         Assert.Contains("No document", Assert.Single((await Run(index, new SearchQueryInput { VectorPath = "embedding", SimilarToId = "99" })).Errors));
         var wrong = new SearchQueryInput { UseJson = true, Json = """{ "path": "embedding", "queryVector": [1, 2], "numCandidates": 10, "limit": 2 }""" };
         Assert.Contains("3 dimensions", Assert.Single((await Run(index, wrong)).Errors));

@@ -97,6 +97,8 @@ public class SearchStageBuilderTests
         Assert.Contains(new BsonObjectId(ObjectId.Parse(hex)), SearchStageBuilder.ParseIds($"ObjectId('{hex}')"));
         Assert.Equal([new BsonObjectId(ObjectId.Parse(hex))], SearchStageBuilder.ParseIds($$"""{ "$oid": "{{hex}}" }"""));
         Assert.Equal([new BsonString("{oops")], SearchStageBuilder.ParseIds("{oops"));
+        Assert.Contains(new BsonDouble(2.5), SearchStageBuilder.ParseIds("2.5"));
+        Assert.Contains(new BsonDateTime(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)), SearchStageBuilder.ParseIds("2026-01-01T00:00:00Z"));
         var guid = Guid.NewGuid();
         Assert.Contains(new BsonBinaryData(guid, GuidRepresentation.Standard), SearchStageBuilder.ParseIds(guid.ToString()));
     }

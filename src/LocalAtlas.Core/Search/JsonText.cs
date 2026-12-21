@@ -11,7 +11,7 @@ namespace LocalAtlas.Core.Search;
 /// </summary>
 public static class JsonText
 {
-    private static readonly JsonWriterSettings OneLine = new() { OutputMode = JsonOutputMode.RelaxedExtendedJson };
+    private static readonly JsonWriterSettings Compact = new() { OutputMode = JsonOutputMode.RelaxedExtendedJson };
 
     public static string Format(BsonValue value)
     {
@@ -21,6 +21,9 @@ public static class JsonText
         return text.ToString();
     }
 
+    /// <summary>For places with room for one line only, such as an _id in a sentence.</summary>
+    public static string OneLine(BsonValue value) => value.IsBsonDocument || value.IsBsonArray ? value.ToJson(Compact) : Format(value);
+
     private static void Write(BsonValue value, int depth, StringBuilder text)
     {
         switch (value)
@@ -28,7 +31,7 @@ public static class JsonText
             case BsonDocument { ElementCount: > 0 } d:
                 WriteBlock('{', '}', d.Elements.ToList(), depth, text, e =>
                 {
-                    text.Append(new BsonString(e.Name).ToJson(OneLine)).Append(": ");
+                    text.Append(new BsonString(e.Name).ToJson(Compact)).Append(": ");
                     Write(e.Value, depth + 1, text);
                 });
                 break;
@@ -61,7 +64,7 @@ public static class JsonText
     {
         if (!value.IsDouble || !double.IsFinite(value.AsDouble))
         {
-            return value.ToJson(OneLine);
+            return value.ToJson(Compact);
         }
         var number = value.AsDouble.ToString("R", CultureInfo.InvariantCulture);
         return number.AsSpan().ContainsAny('.', 'E') ? number : number + ".0"; // keeps it a double

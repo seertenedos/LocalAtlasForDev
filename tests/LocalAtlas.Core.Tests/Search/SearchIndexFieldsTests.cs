@@ -33,6 +33,16 @@ public class SearchIndexFieldsTests
         Assert.Equal(expected, Read(definition).Dynamic);
 
     [Fact]
+    public void Dimensions_come_from_the_named_vector_field()
+    {
+        var index = new SearchIndexInfo("d", "c", "i", SearchIndexType.VectorSearch, SearchIndexStatus.Ready, true,
+            """{ "fields": [ { "type": "vector", "path": "a", "numDimensions": 3 }, { "type": "vector", "path": "b", "numDimensions": 4 } ] }""");
+        Assert.Equal(4, SearchIndexFields.Dimensions(index, "b"));
+        Assert.Null(SearchIndexFields.Dimensions(index, "c"));
+        Assert.Null(SearchIndexFields.Dimensions(index with { DefinitionJson = "x" }, "a"));
+    }
+
+    [Fact]
     public void Vector_indexes_list_their_vector_fields() =>
         Assert.Equal(["emb"], Read("""{ "fields": [ { "type": "filter", "path": "cat" }, { "type": "vector", "path": "emb" } ] }""",
             SearchIndexType.VectorSearch).Vectors);

@@ -111,7 +111,7 @@ public static partial class SearchStageBuilder
     }
 
     /// <summary>
-    /// The _id values the typed text could mean. The type is unknown, so an ObjectId, a number, a UUID and the
+    /// The _id values the typed text could mean. The type is unknown, so an ObjectId, a number, a date, a UUID and the
     /// plain string are all tried; extended JSON such as { "$oid": "..." } is taken as it is.
     /// </summary>
     public static IReadOnlyList<BsonValue> ParseIds(string text)
@@ -150,9 +150,20 @@ public static partial class SearchStageBuilder
         {
             ids.Add(number);
         }
+        else if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var fraction))
+        {
+            ids.Add(fraction);
+        }
+        if (IsoDate().IsMatch(text) && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date))
+        {
+            ids.Add(new BsonDateTime(date.ToUnixTimeMilliseconds()));
+        }
         return ids;
     }
 
     [GeneratedRegex("""^ObjectId\(["']([0-9a-fA-F]{24})["']\)$""")]
     private static partial Regex ObjectIdCall();
+
+    [GeneratedRegex(@"^\d{4}-\d\d-\d\d")]
+    private static partial Regex IsoDate();
 }

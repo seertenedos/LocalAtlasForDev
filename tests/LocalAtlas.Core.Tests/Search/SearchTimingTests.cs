@@ -9,7 +9,11 @@ public class SearchTimingTests
     private const string Text = """
         { "stages": [
           { "$_internalSearchMongotRemote": { "explain": {
-              "query": { "type": "BooleanQuery", "stats": { "context": { "millisElapsed": 0.863071 }, "match": { "millisElapsed": 0 }, "score": { "millisElapsed": 0 } } },
+              "query": { "type": "BooleanQuery",
+                "args": { "must": [], "should": [
+                  { "type": "TermQuery", "args": { "path": "_id", "value": "red" }, "stats": { "context": { "millisElapsed": 0.25 }, "match": { "millisElapsed": 0 }, "score": { "millisElapsed": 0 } } },
+                  { "type": "TermQuery", "args": { "path": "desc", "value": "red" }, "stats": { "context": { "millisElapsed": 0.75 }, "match": { "millisElapsed": 0.212035 }, "score": { "millisElapsed": 0 } } } ] },
+                "stats": { "context": { "millisElapsed": 0.863071 }, "match": { "millisElapsed": 0 }, "score": { "millisElapsed": 0 } } },
               "collectors": { "allCollectorStats": { "millisElapsed": 0.31587 } },
               "highlight": { "stats": { "millisElapsed": 7.927667 } },
               "resultMaterialization": { "stats": { "millisElapsed": 2.300554 } },
@@ -31,9 +35,11 @@ public class SearchTimingTests
     public void Text_search_shows_each_part_that_took_time()
     {
         var t = SearchTiming.Read(BsonDocument.Parse(Text));
-        Assert.Equal(["Preparing and looking up", "Collecting and sorting", "Highlighting", "Building results"], t.Phases.Select(p => p.Name));
-        Assert.Equal(7.927667, t.Phases[2].Milliseconds);
-        Assert.Equal((1d, 3000L, 4L, null, 2L), (t.TotalMilliseconds, t.IndexedDocuments, t.Segments, t.VectorsCompared, t.DroppedByLookup));
+        Assert.Equal(["Preparing and looking up", "Matching", "Collecting and sorting", "Highlighting", "Building results"], t.Phases.Select(p => p.Name));
+        Assert.Equal(7.927667, t.Phases[3].Milliseconds);
+        Assert.Equal(1.0, t.Phases[0].Milliseconds); // the clauses, which add up to more than their parent
+        Assert.Equal(0.212035, t.Phases[1].Milliseconds);
+        Assert.Equal((3000L, 4L, null, 2L), (t.IndexedDocuments, t.Segments, t.VectorsCompared, t.DroppedByLookup));
     }
 
     [Fact]
@@ -41,7 +47,7 @@ public class SearchTimingTests
     {
         var t = SearchTiming.Read(BsonDocument.Parse(Vector));
         Assert.Equal(174, t.VectorsCompared);
-        Assert.Equal(39, t.TotalMilliseconds);
+        Assert.Equal(11.586706, Assert.Single(t.Phases).Milliseconds);
     }
 
     [Theory]
@@ -52,7 +58,6 @@ public class SearchTimingTests
     {
         var t = SearchTiming.Read(BsonDocument.Parse(explain));
         Assert.Empty(t.Phases);
-        Assert.Null(t.TotalMilliseconds);
         Assert.Null(t.IndexedDocuments);
     }
 }

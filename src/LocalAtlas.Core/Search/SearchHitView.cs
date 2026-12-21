@@ -36,7 +36,7 @@ public sealed record SearchHitView(
     public static string IdText(BsonValue id)
     {
         ArgumentNullException.ThrowIfNull(id);
-        return id.IsString ? id.AsString : id.IsObjectId ? id.AsObjectId.ToString() : JsonText.Format(id);
+        return id.IsString ? id.AsString : id.IsObjectId ? id.AsObjectId.ToString() : JsonText.OneLine(id);
     }
 
     /// <summary>A copy with long arrays, texts and binary values replaced by a note of their size.</summary>
