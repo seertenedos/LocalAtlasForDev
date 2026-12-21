@@ -73,6 +73,18 @@ else if (_outcome is { } o)
             @Time(target.CreatedAt), then recreates @Plural(target.SearchIndexes.Count, "search index", "search indexes").
             Changes made since then in those databases are lost. Other databases are not touched.
         </p>
+        @if (target.Warnings.Count > 0)
+        {
+            <div class="si-alert si-alert-warn" id="bk-restore-warnings">
+                This backup was taken with warnings:
+                <ul class="bk-details">
+                    @foreach (var w in target.Warnings)
+                    {
+                        <li>@w</li>
+                    }
+                </ul>
+            </div>
+        }
         <label class="bk-check">
             <input type="checkbox" id="bk-backup-first" checked="@_backupFirst" @onchange="e => _backupFirst = (bool)e.Value!" />
             Back up the current data first

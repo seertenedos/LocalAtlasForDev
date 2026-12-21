@@ -104,6 +104,23 @@ public sealed class FileSystemBackupStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Begin_sweeps_drafts_left_by_an_interrupted_backup()
+    {
+        await WriteDraftAsync("20261220-010101");
+        await _store.BeginAsync("20261221-054742", Ct);
+        Assert.Equal([".staging-20261221-054742"], Directory.GetDirectories(_root).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task Knows_which_databases_a_backup_has_dumps_for()
+    {
+        await _store.CommitAsync(await WriteDraftAsync("20261221-054742"), Manifest("20261221-054742"), Ct);
+        Assert.True(_store.HasDump("20261221-054742", "app"));
+        Assert.False(_store.HasDump("20261221-054742", "shop"));
+        Assert.False(_store.HasDump("20261221-054742", "../app"));
+    }
+
+    [Fact]
     public async Task Begin_refuses_an_id_that_is_already_a_backup()
     {
         await _store.CommitAsync(await WriteDraftAsync("20261221-054742"), Manifest("20261221-054742"), Ct);

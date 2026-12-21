@@ -111,7 +111,7 @@ public class BackupsPageTests : BunitContext
         cut.Find("[data-action='confirm-restore']").Click();
 
         cut.WaitForAssertion(() => Assert.Contains("Restored", cut.Find("#bk-outcome").TextContent));
-        Assert.Equal([MongoTool.Dump, MongoTool.Dump, MongoTool.Restore], _tools.Runs.Select(r => r.Tool));
+        Assert.Equal([MongoTool.Restore, MongoTool.Dump, MongoTool.Dump, MongoTool.Restore], _tools.Runs.Select(r => r.Tool));
     }
 
     [Fact]
@@ -125,7 +125,18 @@ public class BackupsPageTests : BunitContext
         cut.Find("[data-action='confirm-restore']").Click();
 
         cut.WaitForAssertion(() => Assert.Contains("Restored", cut.Find("#bk-outcome").TextContent));
-        Assert.Equal([MongoTool.Restore], _tools.Runs.Select(r => r.Tool));
+        Assert.DoesNotContain(MongoTool.Dump, _tools.Runs.Select(r => r.Tool));
+    }
+
+    [Fact]
+    public void The_restore_confirmation_repeats_the_backups_warnings()
+    {
+        _store.Add(Manifest("20261220-100000", warnings: ["search index definitions missing"]));
+        var cut = RenderLoaded();
+
+        cut.Find("[data-action='restore']").Click();
+
+        Assert.Contains("search index definitions missing", cut.Find("#bk-restore-warnings").TextContent);
     }
 
     [Fact]

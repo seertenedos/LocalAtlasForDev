@@ -14,7 +14,10 @@ public interface IBackupStore
 
     Task<BackupManifest?> GetAsync(string id, CancellationToken ct);
 
-    /// <summary>Creates an empty staging folder for a new backup.</summary>
+    /// <summary>
+    /// Creates an empty staging folder for a new backup, and clears drafts an interrupted backup left behind
+    /// (only one operation runs at a time, so no other draft is live).
+    /// </summary>
     Task<BackupDraft> BeginAsync(string id, CancellationToken ct);
 
     /// <summary>Total size of the files written so far.</summary>
@@ -28,6 +31,9 @@ public interface IBackupStore
 
     /// <summary>The dump folder of a committed backup, to hand to mongorestore.</summary>
     string GetDumpDirectory(string id);
+
+    /// <summary>Whether the committed backup has a dump folder for the database.</summary>
+    bool HasDump(string id, string database);
 
     /// <summary>False when there was no such backup.</summary>
     Task<bool> DeleteAsync(string id, CancellationToken ct);

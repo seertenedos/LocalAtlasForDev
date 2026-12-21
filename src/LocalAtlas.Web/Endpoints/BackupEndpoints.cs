@@ -26,7 +26,14 @@ public static class BackupEndpoints
             CreateBackupRequest? body = null;
             if (request.HasJsonContentType())
             {
-                body = await request.ReadFromJsonAsync<CreateBackupRequest>();
+                try
+                {
+                    body = await request.ReadFromJsonAsync<CreateBackupRequest>();
+                }
+                catch (System.Text.Json.JsonException e)
+                {
+                    return Results.BadRequest(new { error = $"The body is not valid JSON: {e.Message}" });
+                }
             }
             // Not the request's token: a client that gives up should not leave a half-written backup behind.
             return ToResult(await backups.CreateAsync(body?.Note, CancellationToken.None));

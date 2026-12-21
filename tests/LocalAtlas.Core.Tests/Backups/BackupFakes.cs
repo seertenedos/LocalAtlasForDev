@@ -1,4 +1,5 @@
 using LocalAtlas.Core.Backups;
+using LocalAtlas.Core.Metrics;
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
 
@@ -11,6 +12,9 @@ public sealed class FakeBackupStore : IBackupStore
     public List<string> Abandoned { get; } = [];
     public List<string> Deleted { get; } = [];
     public long Size { get; set; } = 4096;
+    public HashSet<string> MissingDumps { get; } = [];
+
+    public bool HasDump(string id, string database) => !MissingDumps.Contains(database);
 
     public void Add(BackupManifest m) => Saved[m.Id] = m;
 
@@ -134,4 +138,12 @@ public sealed class FakeSearchCatalog : ISearchIndexCatalog
         Indexes.RemoveAll(i => i.Database == database && i.Collection == collection && i.Name == name);
         return Task.CompletedTask;
     }
+}
+
+public sealed class FakeDiskProbe : IDiskSpaceProbe
+{
+    public DiskUsage? Usage { get; set; }
+    public bool Fail { get; set; }
+    public Task<DiskUsage?> ReadAsync(CancellationToken ct) =>
+        Fail ? Task.FromException<DiskUsage?>(new IOException("no dbStats")) : Task.FromResult(Usage);
 }

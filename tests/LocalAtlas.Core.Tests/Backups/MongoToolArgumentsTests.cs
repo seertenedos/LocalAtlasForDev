@@ -13,7 +13,7 @@ public class MongoToolArgumentsTests
     [Fact]
     public void Restore_replaces_collections_and_never_touches_system_or_internal_databases()
     {
-        var args = MongoToolArguments.Restore("/backups/x/dump");
+        var args = MongoToolArguments.Restore("/backups/x/dump", ["app", "shop"]);
 
         Assert.Equal("--dir=/backups/x/dump", args[0]);
         Assert.Contains("--gzip", args);
@@ -22,5 +22,14 @@ public class MongoToolArgumentsTests
         Assert.Contains("--nsExclude=config.*", args);
         Assert.Contains("--nsExclude=local.*", args);
         Assert.Contains("--nsExclude=__*.*", args);
+        Assert.Contains("--nsInclude=app.*", args);
+        Assert.Contains("--nsInclude=shop.*", args);
+        Assert.DoesNotContain("--dryRun", args);
+    }
+
+    [Fact]
+    public void A_dry_run_adds_only_the_dry_run_flag()
+    {
+        Assert.Equal([.. MongoToolArguments.Restore("/d", ["app"]), "--dryRun"], MongoToolArguments.Restore("/d", ["app"], dryRun: true));
     }
 }

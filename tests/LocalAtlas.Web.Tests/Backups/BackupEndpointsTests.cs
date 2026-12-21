@@ -80,6 +80,22 @@ public class BackupEndpointsTests(WebApplicationFactory<Program> factory) : ICla
     }
 
     [Fact]
+    public async Task Malformed_json_is_a_400()
+    {
+        var response = await Client().PostAsync("/api/backups", new StringContent("{ nope", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Requests_for_another_host_name_are_refused_against_dns_rebinding()
+    {
+        var client = Client(withHeader: false);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/backups");
+        request.Headers.Host = "attacker.example";
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(request)).StatusCode);
+    }
+
+    [Fact]
     public async Task Restores_a_backup()
     {
         _store.Add(Manifest("20261220-100000"));
@@ -87,7 +103,7 @@ public class BackupEndpointsTests(WebApplicationFactory<Program> factory) : ICla
         var response = await Client().PostAsync("/api/backups/20261220-100000/restore?backupFirst=false", null);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal([MongoTool.Restore], _tools.Runs.Select(r => r.Tool));
+        Assert.DoesNotContain(MongoTool.Dump, _tools.Runs.Select(r => r.Tool));
     }
 
     [Fact]

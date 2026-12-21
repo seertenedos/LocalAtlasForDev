@@ -16,7 +16,16 @@ public static class MongoToolArguments
     public static IReadOnlyList<string> Dump(string database, string outputDirectory) =>
         [$"--db={database}", $"--out={outputDirectory}", "--gzip"];
 
-    /// <summary>--drop replaces each collection in the dump rather than merging documents into it.</summary>
-    public static IReadOnlyList<string> Restore(string dumpDirectory) =>
-        [$"--dir={dumpDirectory}", "--gzip", "--drop", .. ProtectedNamespaces.Select(ns => $"--nsExclude={ns}")];
+    /// <summary>
+    /// --drop replaces each collection in the dump rather than merging documents into it. --nsInclude limits the
+    /// restore to the databases the manifest names, so the dump folder cannot restore more than was checked.
+    /// A dry run reads the dump and connects without writing, to prove the restore can run before anything is dropped.
+    /// </summary>
+    public static IReadOnlyList<string> Restore(string dumpDirectory, IReadOnlyList<string> databases, bool dryRun = false) =>
+    [
+        $"--dir={dumpDirectory}", "--gzip", "--drop",
+        .. databases.Select(db => $"--nsInclude={db}.*"),
+        .. ProtectedNamespaces.Select(ns => $"--nsExclude={ns}"),
+        .. dryRun ? ["--dryRun"] : Array.Empty<string>(),
+    ];
 }

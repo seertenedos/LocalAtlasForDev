@@ -51,11 +51,11 @@ public sealed class FileSystemBackupStore(BackupOptions options) : IBackupStore
         {
             throw new IOException($"Backup {id} already exists.");
         }
-        var staging = Staging(id);
-        if (Directory.Exists(staging))
+        foreach (var leftover in Directory.Exists(Root) ? Directory.GetDirectories(Root, StagingPrefix + "*") : [])
         {
-            Directory.Delete(staging, recursive: true);
+            Directory.Delete(leftover, recursive: true);
         }
+        var staging = Staging(id);
         var dump = Path.Combine(staging, DumpFolder);
         Directory.CreateDirectory(dump);
         return Task.FromResult(new BackupDraft(id, dump));
@@ -92,6 +92,10 @@ public sealed class FileSystemBackupStore(BackupOptions options) : IBackupStore
     }
 
     public string GetDumpDirectory(string id) => Path.Combine(Folder(id), DumpFolder);
+
+    public bool HasDump(string id, string database) =>
+        database.IndexOfAny(['/', '\\']) < 0 && database is not ("." or "..") &&
+        Directory.Exists(Path.Combine(GetDumpDirectory(id), database));
 
     public Task<bool> DeleteAsync(string id, CancellationToken ct)
     {

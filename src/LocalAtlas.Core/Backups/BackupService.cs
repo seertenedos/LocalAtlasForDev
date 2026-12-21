@@ -1,4 +1,5 @@
 using System.Globalization;
+using LocalAtlas.Core.Metrics;
 using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
 using LocalAtlas.Core.Queries;
@@ -25,8 +26,10 @@ public sealed class BackupServiceOptions
 /// its search indexes. Databases not in the backup are left alone.
 /// </summary>
 public sealed class BackupService(
-    IBackupStore store, IMongoTools tools, IMongoAdmin admin, ISearchIndexCatalog catalog, TimeProvider time, BackupServiceOptions options)
+    IBackupStore store, IMongoTools tools, IMongoAdmin admin, ISearchIndexCatalog catalog, TimeProvider time, BackupServiceOptions options,
+    IDiskSpaceProbe? disk = null)
 {
+    public const int MaxNoteLength = 200;
     private const int DetailTail = 15;
     private const int MaxListedFailures = 2;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -37,10 +40,12 @@ public sealed class BackupService(
     public event Action? Changed;
 
     /// <summary>The operation running now, or null.</summary>
-    public BackupActivity? Current { get; private set; }
+    public BackupActivity? Current { get => Volatile.Read(ref _current); private set => Volatile.Write(ref _current, value); }
+    private BackupActivity? _current;
 
     /// <summary>How the most recent operation ended.</summary>
-    public BackupOutcome? LastOutcome { get; private set; }
+    public BackupOutcome? LastOutcome { get => Volatile.Read(ref _lastOutcome); private set => Volatile.Write(ref _lastOutcome, value); }
+    private BackupOutcome? _lastOutcome;
 
     /// <summary>Output of the running or most recent operation.</summary>
     public IReadOnlyList<string> LastLog
@@ -124,6 +129,15 @@ public sealed class BackupService(
 
     private async Task<BackupOutcome> CreateCoreAsync(string? note, CancellationToken ct)
     {
+        if (await DiskTooFullAsync(ct) is { } full)
+        {
+            return new BackupOutcome(BackupOperationKind.Backup, false, full, []);
+        }
+        note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (note?.Length > MaxNoteLength)
+        {
+            note = note[..MaxNoteLength];
+        }
         var existing = (await store.ListAsync(ct)).Select(m => m.Id);
         var id = BackupIds.Next(time.GetUtcNow(), existing);
         var draft = await store.BeginAsync(id, ct);
@@ -171,7 +185,7 @@ public sealed class BackupService(
         {
             // Only informational.
         }
-        var manifest = new BackupManifest(draft.Id, time.GetUtcNow(), string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+        var manifest = new BackupManifest(draft.Id, time.GetUtcNow(), note,
             await store.MeasureAsync(draft, ct), databases, collections, indexes, warnings, version);
         await store.CommitAsync(draft, manifest, ct);
 
@@ -212,6 +226,28 @@ public sealed class BackupService(
         {
             return new BackupOutcome(BackupOperationKind.Restore, false, $"There is no backup {id}.", [], id);
         }
+        var protectedDbs = manifest.Databases.Where(d => !IsBackedUp(d)).ToList();
+        if (protectedDbs.Count > 0)
+        {
+            return new BackupOutcome(BackupOperationKind.Restore, false,
+                $"Backup {id} lists {string.Join(", ", protectedDbs)}, which this app never restores. Nothing was changed.", [], id);
+        }
+        var missing = manifest.Databases.Where(d => !store.HasDump(id, d)).ToList();
+        if (missing.Count > 0)
+        {
+            return new BackupOutcome(BackupOperationKind.Restore, false,
+                $"Backup {id} has no dump for {string.Join(", ", missing)}. Nothing was changed.", [], id);
+        }
+        var dumpDirectory = store.GetDumpDirectory(id);
+
+        // Prove mongorestore starts, connects and can read the dump before anything is dropped.
+        Append("Checking the backup with a mongorestore dry run");
+        var dryRun = await tools.RunAsync(MongoTool.Restore, MongoToolArguments.Restore(dumpDirectory, manifest.Databases, dryRun: true), Append, ct);
+        if (dryRun.ExitCode != 0)
+        {
+            return new BackupOutcome(BackupOperationKind.Restore, false,
+                $"The mongorestore dry run failed (exit code {dryRun.ExitCode}), so nothing was changed.", Tail(dryRun.Output), id);
+        }
         var details = new List<string>();
 
         if (backupFirst)
@@ -236,7 +272,7 @@ public sealed class BackupService(
         }
 
         Append("Running mongorestore");
-        var run = await tools.RunAsync(MongoTool.Restore, MongoToolArguments.Restore(store.GetDumpDirectory(id)), Append, ct);
+        var run = await tools.RunAsync(MongoTool.Restore, MongoToolArguments.Restore(dumpDirectory, manifest.Databases), Append, ct);
         if (run.ExitCode != 0)
         {
             details.AddRange(Tail(run.Output));
@@ -384,7 +420,47 @@ public sealed class BackupService(
         Notify();
     }
 
-    private void Notify() => Changed?.Invoke();
+    /// <summary>Each listener separately: a page that throws (say, mid-dispose) must not break a restore.</summary>
+    private void Notify()
+    {
+        if (Changed is not { } handlers)
+        {
+            return;
+        }
+        foreach (var handler in handlers.GetInvocationList().Cast<Action>())
+        {
+            try
+            {
+                handler();
+            }
+            catch (Exception)
+            {
+                // A listener's problem, not the operation's.
+            }
+        }
+    }
+
+    /// <summary>A message when the disk is past the point where search stops building indexes, else null.</summary>
+    private async Task<string?> DiskTooFullAsync(CancellationToken ct)
+    {
+        if (disk is null)
+        {
+            return null;
+        }
+        DiskUsage? usage;
+        try
+        {
+            usage = await disk.ReadAsync(ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null; // Unknown is not a reason to refuse.
+        }
+        return usage is { } u && DiskAssessment.Evaluate(u).Status == DiskStatus.Critical
+            ? $"The disk is {u.UsedPercent.ToString("0", CultureInfo.InvariantCulture)}% full, past the {DiskAssessment.CriticalPercent}% " +
+              "where search stops building indexes, so no backup was taken. Delete old backups or free space first."
+            : null;
+    }
 
     private static IReadOnlyList<string> Tail(IReadOnlyList<string> output) =>
         output.TakeLast(DetailTail).Select(MongoToolOutput.ForDisplay).ToList();

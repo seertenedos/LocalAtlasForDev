@@ -13,13 +13,14 @@ public class BackupServiceTests
     private readonly FakeMongoTools _tools = new();
     private readonly FakeMongoAdmin _admin = new();
     private readonly FakeSearchCatalog _catalog = new();
+    private readonly FakeDiskProbe _disk = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 21, 5, 47, 42, TimeSpan.Zero));
     private readonly BackupService _service;
 
     public BackupServiceTests()
     {
         _service = new BackupService(_store, _tools, _admin, _catalog, _time,
-            new BackupServiceOptions { ExcludedDatabases = ["localatlas_setup"], SearchIndexRetryDelay = TimeSpan.Zero });
+            new BackupServiceOptions { ExcludedDatabases = ["localatlas_setup"], SearchIndexRetryDelay = TimeSpan.Zero }, _disk);
     }
 
     private void Databases(params string[] names)
@@ -194,7 +195,7 @@ public class BackupServiceTests
 
         Assert.True(outcome.Succeeded, outcome.Summary);
         Assert.Equal(["app"], _admin.DroppedDatabases);
-        var run = Assert.Single(_tools.Runs);
+        var run = Assert.Single(_tools.Runs, r => !r.Args.Contains("--dryRun"));
         Assert.Equal(MongoTool.Restore, run.Tool);
         Assert.Equal("--dir=/backups/20261220-100000/dump", run.Args[0]);
         Assert.Contains("2 documents", outcome.Summary);
@@ -315,7 +316,7 @@ public class BackupServiceTests
         var outcome = await _service.RestoreAsync("20261220-100000", backupFirst: true, Ct);
 
         Assert.True(outcome.Succeeded, outcome.Summary);
-        Assert.Equal([MongoTool.Dump, MongoTool.Restore], _tools.Runs.Select(r => r.Tool));
+        Assert.Equal([MongoTool.Restore, MongoTool.Dump, MongoTool.Restore], _tools.Runs.Select(r => r.Tool));
         Assert.Contains("20261221-054742", _store.Saved.Keys);
         Assert.Equal("Before restoring 20261220-100000", _store.Saved["20261221-054742"].Note);
         Assert.Contains(outcome.Details, d => d.Contains("20261221-054742"));
@@ -333,7 +334,7 @@ public class BackupServiceTests
         Assert.False(outcome.Succeeded);
         Assert.Contains("nothing was restored", outcome.Summary);
         Assert.Empty(_admin.DroppedDatabases);
-        Assert.DoesNotContain(_tools.Runs, r => r.Tool == MongoTool.Restore);
+        Assert.DoesNotContain(_tools.Runs, r => r.Tool == MongoTool.Restore && !r.Args.Contains("--dryRun"));
     }
 
     [Fact]
@@ -341,7 +342,7 @@ public class BackupServiceTests
     {
         Databases("app");
         _store.Add(Manifest("20261220-100000", indexes: [new SavedSearchIndex("app", "items", "default", SearchIndexType.Search, Dynamic)]));
-        _tools.Handler = (_, _) => new ToolRun(1, ["Failed: bad archive"]);
+        _tools.Handler = (tool, args) => args.Contains("--dryRun") ? FakeMongoTools.DefaultHandler(tool, args) : new ToolRun(1, ["Failed: bad archive"]);
 
         var outcome = await _service.RestoreAsync("20261220-100000", false, Ct);
 
@@ -356,7 +357,7 @@ public class BackupServiceTests
     {
         Databases("app");
         _store.Add(Manifest("20261220-100000"));
-        _tools.Handler = (_, _) => new ToolRun(0, ["1 document(s) restored successfully. 1 document(s) failed to restore."]);
+        _tools.Handler = (tool, args) => args.Contains("--dryRun") ? FakeMongoTools.DefaultHandler(tool, args) : new ToolRun(0, ["1 document(s) restored successfully. 1 document(s) failed to restore."]);
 
         var outcome = await _service.RestoreAsync("20261220-100000", false, Ct);
 
@@ -374,6 +375,114 @@ public class BackupServiceTests
         Assert.False(outcome.Succeeded);
         Assert.Empty(_tools.Runs);
         Assert.Empty(_admin.DroppedDatabases);
+    }
+
+    // ---- safety checks from review ----
+
+    [Fact]
+    public async Task A_failed_dry_run_stops_the_restore_before_anything_is_dropped()
+    {
+        Databases("app");
+        _store.Add(Manifest("20261220-100000", indexes: [new SavedSearchIndex("app", "items", "default", SearchIndexType.Search, Dynamic)]));
+        _catalog.Indexes.Add(Index("app", "default"));
+        _tools.Handler = (tool, args) => args.Contains("--dryRun")
+            ? new ToolRun(-1, ["Could not start mongorestore: libgssapi_krb5.so.2 missing"])
+            : FakeMongoTools.DefaultHandler(tool, args);
+
+        var outcome = await _service.RestoreAsync("20261220-100000", false, Ct);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("nothing was changed", outcome.Summary);
+        Assert.Contains(outcome.Details, d => d.Contains("libgssapi"));
+        Assert.Empty(_admin.DroppedDatabases);
+        Assert.Empty(_catalog.Calls);
+        Assert.Single(_tools.Runs);
+    }
+
+    [Fact]
+    public async Task The_dry_run_uses_the_same_arguments_as_the_real_restore()
+    {
+        Databases("app");
+        _store.Add(Manifest("20261220-100000"));
+
+        await _service.RestoreAsync("20261220-100000", false, Ct);
+
+        Assert.Equal(2, _tools.Runs.Count);
+        Assert.Equal([.. _tools.Runs[1].Args, "--dryRun"], _tools.Runs[0].Args);
+        Assert.Contains("--nsInclude=app.*", _tools.Runs[1].Args);
+    }
+
+    [Fact]
+    public async Task A_backup_whose_dump_folder_is_missing_a_database_is_refused()
+    {
+        Databases("app");
+        _store.Add(Manifest("20261220-100000"));
+        _store.MissingDumps.Add("app");
+
+        var outcome = await _service.RestoreAsync("20261220-100000", false, Ct);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("app", outcome.Summary);
+        Assert.Empty(_tools.Runs);
+        Assert.Empty(_admin.DroppedDatabases);
+    }
+
+    [Theory]
+    [InlineData("admin")]
+    [InlineData("__mdb_internal_search")]
+    [InlineData("localatlas_setup")]
+    public async Task A_manifest_that_names_a_protected_database_is_refused_rather_than_dropping_it(string db)
+    {
+        Databases("app", db);
+        _store.Add(Manifest("20261220-100000", databases: ["app", db]));
+
+        var outcome = await _service.RestoreAsync("20261220-100000", false, Ct);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains(db, outcome.Summary);
+        Assert.Empty(_admin.DroppedDatabases);
+        Assert.Empty(_tools.Runs);
+    }
+
+    [Fact]
+    public async Task Backup_is_refused_when_the_disk_is_past_the_point_where_search_stops_building()
+    {
+        Databases("app");
+        _disk.Usage = new LocalAtlas.Core.Metrics.DiskUsage(1000, 100);
+
+        var outcome = await _service.CreateAsync(null, Ct);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("90%", outcome.Summary);
+        Assert.Empty(_tools.Runs);
+        Assert.Empty(_store.Saved);
+    }
+
+    [Fact]
+    public async Task Backup_goes_ahead_when_the_disk_cannot_be_read()
+    {
+        Databases("app");
+        _disk.Fail = true;
+        Assert.True((await _service.CreateAsync(null, Ct)).Succeeded);
+    }
+
+    [Fact]
+    public async Task A_listener_that_throws_does_not_break_the_operation()
+    {
+        Databases("app");
+        _service.Changed += () => throw new ObjectDisposedException("circuit");
+
+        var outcome = await _service.CreateAsync(null, Ct);
+
+        Assert.True(outcome.Succeeded, outcome.Summary);
+    }
+
+    [Fact]
+    public async Task A_long_note_is_cut_to_the_limit()
+    {
+        Databases("app");
+        await _service.CreateAsync(new string('x', 500), Ct);
+        Assert.Equal(BackupService.MaxNoteLength, _store.Saved.Values.Single().Note!.Length);
     }
 
     // ---- list and delete ----

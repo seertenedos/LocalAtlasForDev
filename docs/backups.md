@@ -20,10 +20,16 @@ own layout, so you can also restore it by hand with `mongorestore --gzip --dir <
 3. Runs `mongorestore --drop` on the dump.
 4. Recreates the saved search indexes. They then rebuild, which the Search indexes page shows.
 
-Databases that are **not** in the backup are left alone. Changes made since the backup in the databases that
+Before anything is dropped, the app checks that the backup has a dump for every database it lists and runs
+`mongorestore --dryRun`, so a broken backup or a tool that cannot start changes nothing. Databases that are
+**not** in the backup are left alone. Changes made since the backup in the databases that
 are in it are lost, which is why the backup-first box is ticked by default.
 
 Only one backup, restore or delete runs at a time. An operation keeps running if you close the page.
+Profiling is turned back on for restored databases by the app's regular 30-second setup sweep.
+
+Each database is dumped separately, so a backup is not a single point-in-time snapshot across databases. For a
+dev database that is quiet while you back it up, this does not matter.
 
 ## Where backups live
 
@@ -36,13 +42,16 @@ LocalAtlasForDev folder). On Linux the folder must be writable by uid 1654, the 
 
 **Download** gives a backup as a zip. Unzip it into the backups folder and it appears in the list again.
 
-Backups use the same disk as the database. mongot stops building search indexes at about 85% disk use, and the
-page warns from 80%.
+Backups use the same disk as the database. mongot stops building search indexes at about 85% disk use, so the
+page warns from 80% and refuses to take a backup from 85%.
 
 ## HTTP API
 
 For scripts and CI. Requests that change something need the header `X-LocalAtlas: 1`; a browser will not
-send it from another site, so a web page cannot trigger a restore.
+send it from another site, so a web page cannot trigger a restore. The app also answers only requests
+addressed to `localhost`, `127.0.0.1` or `[::1]` (ASP.NET Core `AllowedHosts`), which stops DNS rebinding. If
+you reach the app under another name, set the `AllowedHosts` environment variable on the app service, for
+example `AllowedHosts: "localhost;127.0.0.1;myhost"`.
 
 | Request | Does |
 | --- | --- |

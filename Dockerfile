@@ -21,10 +21,10 @@ RUN apt-get update \
  && curl -fsSL "https://fastdl.mongodb.org/tools/db/mongodb-database-tools-ubuntu2604-${arch}-${MONGODB_TOOLS_VERSION}.tgz" | tar -xz -C /tmp \
  && mkdir -p /opt/mongodb-tools/bin /opt/mongodb-tools/lib /backups \
  && cp /tmp/mongodb-database-tools-*/bin/mongodump /tmp/mongodb-database-tools-*/bin/mongorestore /opt/mongodb-tools/bin/ \
- && ldd /opt/mongodb-tools/bin/mongodump \
+ && ldd /opt/mongodb-tools/bin/mongodump /opt/mongodb-tools/bin/mongorestore \
     | awk '/=>/ { print $3 }' \
     | grep -vE '/(libc|libm|libpthread|libdl|librt|libresolv|ld-linux[^/]*)\.so' \
-    | xargs -r -I{} cp -L {} /opt/mongodb-tools/lib/ \
+    | sort -u | xargs -r -I{} cp -L {} /opt/mongodb-tools/lib/ \
  && ls /opt/mongodb-tools/lib
 
 # Chiseled: no shell, no package manager, non-root user "app".

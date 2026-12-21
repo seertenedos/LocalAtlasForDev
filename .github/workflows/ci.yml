@@ -161,7 +161,8 @@ jobs:
         run: |
           q() { docker compose exec -T mongod mongosh --quiet -u admin -p devpassword --authenticationDatabase admin --eval "$1"; }
           api=http://127.0.0.1:5080/api/backups
-          docker compose exec -T app /opt/mongodb-tools/bin/mongodump --version
+          # The copied Kerberos libraries are only on the tools' own LD_LIBRARY_PATH, which the runner sets.
+          docker compose exec -T -e LD_LIBRARY_PATH=/opt/mongodb-tools/lib app /opt/mongodb-tools/bin/mongodump --version
           q 'const d = db.getSiblingDB("bk"); d.items.insertMany([{ name: "alpha" }, { name: "bravo" }, { name: "charlie" }]);
              d.items.createSearchIndex("default", { mappings: { dynamic: true } });'
           out=$(curl -sS -X POST -H 'X-LocalAtlas: 1' -H 'Content-Type: application/json' -d '{"note":"ci"}' $api); echo "$out"
