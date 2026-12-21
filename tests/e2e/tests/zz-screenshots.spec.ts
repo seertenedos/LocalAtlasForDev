@@ -48,7 +48,7 @@ test('capture every page', async ({ page }) => {
   await shot('slow-queries');
 
   await page.goto('/index-advice');
-  await expect(page.getByText('Suggested indexes')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Suggested indexes' })).toBeVisible();
   await expect(page.locator('section.card').first()).toBeVisible({ timeout: 30_000 });
   await shot('index-advice');
 
