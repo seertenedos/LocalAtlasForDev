@@ -1,0 +1,40 @@
+# Excerpt of mongot 1.80 /metrics (atlas-local 9.0.9, -Xmx512m, one dynamic index over 50,000 docs), captured 2026-12-21.
+# HELP mongot_index_stats_indexSizeBytes  
+# TYPE mongot_index_stats_indexSizeBytes gauge
+mongot_index_stats_indexSizeBytes{generationId_logString="6b28d31f1f05765dee19eb09-f6-u0-a0",indexFeatureVersion="4",indexId_logString="6b28d31f1f05765dee19eb09",numPartitions="1"} 3106071.0
+# HELP mongot_index_stats_numLuceneDocs  
+# TYPE mongot_index_stats_numLuceneDocs gauge
+mongot_index_stats_numLuceneDocs{generationId_logString="6b28d31f1f05765dee19eb09-f6-u0-a0",indexFeatureVersion="4",indexId_logString="6b28d31f1f05765dee19eb09",numPartitions="1"} 50000.0
+# HELP mongot_jvm_memory_committed_bytes The amount of memory in bytes that is committed for the Java virtual machine to use
+# TYPE mongot_jvm_memory_committed_bytes gauge
+mongot_jvm_memory_committed_bytes{Scope="jvm",area="heap",id="G1 Eden Space"} 3.1981568E8
+mongot_jvm_memory_committed_bytes{Scope="jvm",area="heap",id="G1 Old Gen"} 1.98180864E8
+mongot_jvm_memory_committed_bytes{Scope="jvm",area="heap",id="G1 Survivor Space"} 1.8874368E7
+mongot_jvm_memory_committed_bytes{Scope="jvm",area="nonheap",id="CodeHeap 'non-nmethods'"} 2555904.0
+mongot_jvm_memory_committed_bytes{Scope="jvm",area="nonheap",id="CodeHeap 'non-profiled nmethods'"} 8519680.0
+mongot_jvm_memory_committed_bytes{Scope="jvm",area="nonheap",id="CodeHeap 'profiled nmethods'"} 1.9202048E7
+mongot_jvm_memory_committed_bytes{Scope="jvm",area="nonheap",id="Compressed Class Space"} 1.0223616E7
+mongot_jvm_memory_committed_bytes{Scope="jvm",area="nonheap",id="Metaspace"} 7.7791232E7
+# HELP mongot_jvm_memory_max_bytes The maximum amount of memory in bytes that can be used for memory management
+# TYPE mongot_jvm_memory_max_bytes gauge
+mongot_jvm_memory_max_bytes{Scope="jvm",area="heap",id="G1 Eden Space"} -1.0
+mongot_jvm_memory_max_bytes{Scope="jvm",area="heap",id="G1 Old Gen"} 5.36870912E8
+mongot_jvm_memory_max_bytes{Scope="jvm",area="heap",id="G1 Survivor Space"} -1.0
+mongot_jvm_memory_max_bytes{Scope="jvm",area="nonheap",id="CodeHeap 'non-nmethods'"} 5836800.0
+mongot_jvm_memory_max_bytes{Scope="jvm",area="nonheap",id="CodeHeap 'non-profiled nmethods'"} 1.22912768E8
+mongot_jvm_memory_max_bytes{Scope="jvm",area="nonheap",id="CodeHeap 'profiled nmethods'"} 1.22908672E8
+mongot_jvm_memory_max_bytes{Scope="jvm",area="nonheap",id="Compressed Class Space"} 1.073741824E9
+mongot_jvm_memory_max_bytes{Scope="jvm",area="nonheap",id="Metaspace"} -1.0
+# HELP mongot_jvm_memory_used_bytes The amount of used memory
+# TYPE mongot_jvm_memory_used_bytes gauge
+mongot_jvm_memory_used_bytes{Scope="jvm",area="heap",id="G1 Eden Space"} 2.10763776E8
+mongot_jvm_memory_used_bytes{Scope="jvm",area="heap",id="G1 Old Gen"} 1.23620368E8
+mongot_jvm_memory_used_bytes{Scope="jvm",area="heap",id="G1 Survivor Space"} 1.8874368E7
+mongot_jvm_memory_used_bytes{Scope="jvm",area="nonheap",id="CodeHeap 'non-nmethods'"} 2412928.0
+mongot_jvm_memory_used_bytes{Scope="jvm",area="nonheap",id="CodeHeap 'non-profiled nmethods'"} 8080768.0
+mongot_jvm_memory_used_bytes{Scope="jvm",area="nonheap",id="CodeHeap 'profiled nmethods'"} 1.6702208E7
+mongot_jvm_memory_used_bytes{Scope="jvm",area="nonheap",id="Compressed Class Space"} 9812424.0
+mongot_jvm_memory_used_bytes{Scope="jvm",area="nonheap",id="Metaspace"} 7.689004E7
+# HELP mongot_system_process_residentMemory_bytes The process resident set size (RSS), including memory-mapped files
+# TYPE mongot_system_process_residentMemory_bytes gauge
+mongot_system_process_residentMemory_bytes 8.590336E8

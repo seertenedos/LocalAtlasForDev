@@ -3,6 +3,7 @@ using LocalAtlas.Core.Models;
 using LocalAtlas.Core.Ports;
 using LocalAtlas.Core.Setup;
 using LocalAtlas.Core.Queries;
+using LocalAtlas.Core.Resources;
 using LocalAtlas.Infrastructure;
 using LocalAtlas.Infrastructure.Backups;
 using LocalAtlas.Infrastructure.Metrics;
@@ -22,7 +23,8 @@ builder.Services.AddLocalAtlasInfrastructure(
     builder.Configuration.GetSection(MongoOptions.SectionName).Get<MongoOptions>(),
     builder.Configuration.GetSection("LocalAtlas:Metrics").Get<MetricsOptions>(),
     builder.Configuration.GetSection(SetupOptions.SectionName).Get<SetupOptions>(),
-    builder.Configuration.GetSection(BackupOptions.SectionName).Get<BackupOptions>());
+    builder.Configuration.GetSection(BackupOptions.SectionName).Get<BackupOptions>(),
+    builder.Configuration.GetSection("LocalAtlas:Resources").Get<ResourceUsageOptions>());
 builder.Services.AddHostedService<SetupRunner>();
 // Enums as names in the JSON endpoints, so scripts read "Backup" rather than 0.
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));

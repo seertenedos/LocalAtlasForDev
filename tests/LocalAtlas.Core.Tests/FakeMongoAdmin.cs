@@ -73,8 +73,20 @@ public sealed class FakeMongoAdmin : IMongoAdmin
     public Task<IReadOnlyList<string>> ListUsersAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<string>>([]);
     public Task SetProfilingAsync(string database, int level, int? slowMs, CancellationToken ct) => Task.CompletedTask;
     public Task ResizeProfileCollectionAsync(string database, long bytes, CancellationToken ct) => Task.CompletedTask;
-    public Task<BsonDocument> GetServerStatusAsync(CancellationToken ct) => Task.FromResult(new BsonDocument());
-    public Task<BsonDocument> GetDbStatsAsync(string database, CancellationToken ct) => Task.FromResult(new BsonDocument());
+    public BsonDocument ServerStatus { get; set; } = new();
+    public Dictionary<string, BsonDocument> DbStats { get; } = [];
+
+    public Task<BsonDocument> GetServerStatusAsync(CancellationToken ct)
+    {
+        ThrowIfFailing();
+        return Task.FromResult(ServerStatus);
+    }
+
+    public Task<BsonDocument> GetDbStatsAsync(string database, CancellationToken ct)
+    {
+        ThrowIfFailing();
+        return Task.FromResult(DbStats.GetValueOrDefault(database) ?? new BsonDocument());
+    }
     public Task<IReadOnlyList<BsonDocument>> ListIndexesAsync(string database, string collection, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<BsonDocument>>([]);
     public Task<IReadOnlyList<BsonDocument>> GetQueryStatsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<BsonDocument>>([]);

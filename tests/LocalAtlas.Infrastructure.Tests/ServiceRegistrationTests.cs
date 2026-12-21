@@ -54,4 +54,13 @@ public class ServiceRegistrationTests
         Assert.Same(sp.GetRequiredService<LocalAtlas.Core.Backups.BackupService>(), sp.GetRequiredService<LocalAtlas.Core.Backups.BackupService>());
         Assert.Equal(["localatlas_setup"], sp.GetRequiredService<LocalAtlas.Core.Backups.BackupServiceOptions>().ExcludedDatabases);
     }
+
+    [Fact]
+    public void Resource_usage_services_resolve()
+    {
+        var sp = new ServiceCollection().AddLocalAtlasInfrastructure().BuildServiceProvider(validateScopes: true);
+        Assert.Same(sp.GetRequiredService<LocalAtlas.Core.Resources.ResourceUsageMonitor>(),
+            sp.GetRequiredService<LocalAtlas.Core.Resources.ResourceUsageMonitor>());
+        Assert.Equal(TimeSpan.FromSeconds(30), sp.GetRequiredService<LocalAtlas.Core.Resources.ResourceUsageOptions>().PollInterval);
+    }
 }
