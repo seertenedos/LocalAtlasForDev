@@ -112,3 +112,6 @@ a.si-btn { color: inherit; text-decoration: none; display: inline-block; }
 .bk-taken { white-space: nowrap; }
 .bk-warnings summary { cursor: pointer; color: #8a6100; font-size: .85rem; }
 .bk-warnings .si-disk-warn { max-width: 40rem; overflow-wrap: anywhere; }
+.bk-upload { position: relative; overflow: hidden; }
+.bk-upload input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.bk-disabled { opacity: .5; pointer-events: none; }

@@ -37,7 +37,7 @@ public sealed record ToolRun(int ExitCode, IReadOnlyList<string> Output);
 /// <summary>mongorestore's closing line: documents restored and documents that failed.</summary>
 public sealed record RestoreSummary(long Restored, long Failed);
 
-public enum BackupOperationKind { Backup, Restore, Delete }
+public enum BackupOperationKind { Backup, Restore, Delete, Import }
 
 /// <summary>The operation running now.</summary>
 public sealed record BackupActivity(BackupOperationKind Kind, string? BackupId, DateTimeOffset StartedAt);

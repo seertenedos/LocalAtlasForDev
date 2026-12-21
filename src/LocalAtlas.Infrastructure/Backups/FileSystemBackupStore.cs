@@ -108,6 +108,145 @@ public sealed class FileSystemBackupStore(BackupOptions options) : IBackupStore
         return Task.FromResult(true);
     }
 
+    public async Task<BackupManifest> ImportZipAsync(Stream zip, BackupImportLimits limits, CancellationToken ct)
+    {
+        Directory.CreateDirectory(Root);
+        var upload = Path.Combine(Root, $".upload-{Guid.NewGuid():N}.zip");
+        try
+        {
+            await CopyLimitedAsync(zip, upload, limits.MaxZipBytes, ct);
+            await using var file = File.OpenRead(upload);
+            ZipArchive archive;
+            try
+            {
+                archive = new ZipArchive(file, ZipArchiveMode.Read);
+            }
+            catch (InvalidDataException)
+            {
+                throw new BackupImportException("The upload is not a zip file.");
+            }
+            using (archive)
+            {
+                return await ImportArchiveAsync(archive, limits, ct);
+            }
+        }
+        finally
+        {
+            File.Delete(upload);
+        }
+    }
+
+    private async Task<BackupManifest> ImportArchiveAsync(ZipArchive archive, BackupImportLimits limits, CancellationToken ct)
+    {
+        if (archive.Entries.Count > limits.MaxEntries)
+        {
+            throw new BackupImportException($"The zip has {archive.Entries.Count} entries, more than the {limits.MaxEntries} a backup may have.");
+        }
+        // Check every entry before writing anything.
+        var top = BackupZipLayout.FindTopFolder(archive.Entries.Select(e => e.FullName));
+        var files = archive.Entries
+            .Select(e => (Entry: e, Path: BackupZipLayout.Map(e.FullName, top)))
+            .Where(x => x.Path is not null)
+            .ToList();
+
+        var manifestEntry = files.Single(f => f.Path == BackupZipLayout.ManifestName).Entry;
+        var manifest = await ReadUploadedManifestAsync(manifestEntry, ct);
+        var dumped = files.Select(f => f.Path!.Split('/')).Where(p => p[0] == DumpFolder).Select(p => p[1]).ToHashSet(StringComparer.Ordinal);
+        var missing = manifest.Databases.Where(d => !BackupZipLayout.IsDatabaseName(d) || !dumped.Contains(d)).ToList();
+        if (missing.Count > 0)
+        {
+            throw new BackupImportException($"backup.json lists {string.Join(", ", missing)}, but the zip has no dump for it. Nothing was imported.");
+        }
+
+        var existing = (await ListAsync(ct)).Select(m => m.Id).ToList();
+        var wanted = BackupIds.IsValid(top) ? top : manifest.Id;
+        var id = BackupIds.IsValid(wanted) && !existing.Contains(wanted) && !Directory.Exists(Folder(wanted))
+            ? wanted
+            : BackupIds.Next(BackupIds.IsValid(wanted) ? BackupIds.TryParseTime(wanted)!.Value : manifest.CreatedAt, existing.Concat(ExistingFolders()));
+
+        var draft = await BeginAsync(id, ct);
+        try
+        {
+            var staging = Path.GetFullPath(Staging(id)) + Path.DirectorySeparatorChar;
+            long written = 0;
+            foreach (var (entry, path) in files.Where(f => f.Path != BackupZipLayout.ManifestName))
+            {
+                var target = Path.GetFullPath(Path.Combine(staging, path!.Replace('/', Path.DirectorySeparatorChar)));
+                if (!target.StartsWith(staging, StringComparison.Ordinal))
+                {
+                    throw new BackupImportException($"The zip entry \"{entry.FullName}\" points outside the backup folder.");
+                }
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                await using var source = entry.Open();
+                written += await CopyLimitedAsync(source, target, limits.MaxExtractedBytes - written, ct,
+                    $"The zip unpacks to more than {DisplayLimit(limits.MaxExtractedBytes)}, so it was not imported.");
+            }
+            var imported = manifest with { Id = id, SizeBytes = await MeasureAsync(draft, ct) };
+            await CommitAsync(draft, imported, ct);
+            return imported;
+        }
+        catch
+        {
+            await AbandonAsync(draft);
+            throw;
+        }
+    }
+
+    private static async Task<BackupManifest> ReadUploadedManifestAsync(ZipArchiveEntry entry, CancellationToken ct)
+    {
+        const int MaxManifestBytes = 32 * 1024 * 1024;
+        try
+        {
+            await using var stream = entry.Open();
+            using var buffer = new MemoryStream();
+            await CopyLimitedAsync(stream, buffer, MaxManifestBytes, ct, "backup.json is too large.");
+            buffer.Position = 0;
+            return await JsonSerializer.DeserializeAsync<BackupManifest>(buffer, Json, ct)
+                ?? throw new BackupImportException("backup.json is empty.");
+        }
+        catch (JsonException e)
+        {
+            throw new BackupImportException($"backup.json is not a valid LocalAtlas manifest: {e.Message}");
+        }
+    }
+
+    private IEnumerable<string> ExistingFolders() =>
+        Directory.EnumerateDirectories(Root).Select(Path.GetFileName).OfType<string>();
+
+    private static async Task<long> CopyLimitedAsync(Stream source, string path, long limit, CancellationToken ct, string? tooBig = null)
+    {
+        await using var target = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+        return await CopyLimitedAsync(source, target, limit, ct,
+            tooBig ?? $"The upload is larger than {DisplayLimit(limit)}, the most this app accepts (LocalAtlas__Backups__MaxUploadMb).");
+    }
+
+    /// <summary>Copies at most <paramref name="limit"/> bytes, counting what actually arrives rather than trusting declared sizes.</summary>
+    private static async Task<long> CopyLimitedAsync(Stream source, Stream target, long limit, CancellationToken ct, string tooBig)
+    {
+        var buffer = new byte[81920];
+        long total = 0;
+        int read;
+        try
+        {
+            while ((read = await source.ReadAsync(buffer, ct)) > 0)
+            {
+                total += read;
+                if (total > limit)
+                {
+                    throw new BackupImportException(tooBig);
+                }
+                await target.WriteAsync(buffer.AsMemory(0, read), ct);
+            }
+        }
+        catch (InvalidDataException e)
+        {
+            throw new BackupImportException($"The zip is damaged: {e.Message}");
+        }
+        return total;
+    }
+
+    private static string DisplayLimit(long bytes) => Core.Search.DisplayFormat.Bytes(bytes);
+
     public async Task<bool> WriteZipAsync(string id, Stream destination, CancellationToken ct)
     {
         var folder = Folder(id);

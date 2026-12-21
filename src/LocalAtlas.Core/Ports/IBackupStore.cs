@@ -38,6 +38,13 @@ public interface IBackupStore
     /// <summary>False when there was no such backup.</summary>
     Task<bool> DeleteAsync(string id, CancellationToken ct);
 
+    /// <summary>
+    /// Unpacks an uploaded backup zip as a new backup and returns its manifest. Keeps the backup's own id when it
+    /// is free, else gives it the next free id for the same time. Throws <see cref="BackupImportException"/> when
+    /// the zip breaks the layout or the limits; nothing is left behind then.
+    /// </summary>
+    Task<BackupManifest> ImportZipAsync(Stream zip, BackupImportLimits limits, CancellationToken ct);
+
     /// <summary>Writes the whole backup folder to the stream as a zip. False when there is no such backup.</summary>
     Task<bool> WriteZipAsync(string id, Stream destination, CancellationToken ct);
 }

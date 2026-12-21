@@ -144,6 +144,126 @@ public sealed class FileSystemBackupStoreTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => _store.DeleteAsync("..", Ct));
     }
 
+    // ---- import ----
+
+    private static readonly BackupImportLimits Limits = new(10_000_000, 20_000_000, 1000);
+
+    private async Task<MemoryStream> DownloadAsync(string id)
+    {
+        var zip = new MemoryStream();
+        await _store.WriteZipAsync(id, zip, Ct);
+        zip.Position = 0;
+        return zip;
+    }
+
+    private static MemoryStream Zip(params (string Name, byte[] Data)[] entries)
+    {
+        var buffer = new MemoryStream();
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, data) in entries)
+            {
+                using var s = zip.CreateEntry(name).Open();
+                s.Write(data);
+            }
+        }
+        buffer.Position = 0;
+        return buffer;
+    }
+
+    private static byte[] ManifestJson(string id) =>
+        System.Text.Encoding.UTF8.GetBytes($$"""{"id":"{{id}}","createdAt":"2026-12-20T10:00:00Z","sizeBytes":1,"databases":["app"],"collections":[],"searchIndexes":[],"warnings":[]}""");
+
+    [Fact]
+    public async Task A_downloaded_backup_uploads_again_under_a_new_id_when_its_own_is_taken()
+    {
+        await _store.CommitAsync(await WriteDraftAsync("20261221-054742"), Manifest("20261221-054742"), Ct);
+        var zip = await DownloadAsync("20261221-054742");
+
+        var imported = await _store.ImportZipAsync(zip, Limits, Ct);
+
+        Assert.Equal("20261221-054742-2", imported.Id);
+        Assert.Equal("a note", imported.Note);
+        Assert.Single(imported.SearchIndexes);
+        Assert.True(_store.HasDump(imported.Id, "app"));
+        Assert.Equal(2, (await _store.ListAsync(Ct)).Count);
+        Assert.Empty(Directory.GetFiles(_root)); // the uploaded zip is not kept
+    }
+
+    [Fact]
+    public async Task A_backup_from_elsewhere_keeps_its_id()
+    {
+        var zip = Zip(("20261220-100000/backup.json", ManifestJson("20261220-100000")), ("20261220-100000/dump/app/items.bson.gz", [1, 2, 3]));
+
+        var imported = await _store.ImportZipAsync(zip, Limits, Ct);
+
+        Assert.Equal("20261220-100000", imported.Id);
+        Assert.True(imported.SizeBytes >= 3);
+    }
+
+    [Fact]
+    public async Task A_zip_of_the_folder_contents_uses_the_id_inside_the_manifest()
+    {
+        var zip = Zip(("backup.json", ManifestJson("20261219-080000")), ("dump/app/items.bson.gz", [1]));
+        Assert.Equal("20261219-080000", (await _store.ImportZipAsync(zip, Limits, Ct)).Id);
+    }
+
+    [Fact]
+    public async Task Path_traversal_is_refused_and_nothing_is_written()
+    {
+        var zip = Zip(("x/backup.json", ManifestJson("20261220-100000")), ("x/../../escaped.gz", [1]));
+
+        await Assert.ThrowsAsync<BackupImportException>(() => _store.ImportZipAsync(zip, Limits, Ct));
+
+        Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(_root)!, "escaped.gz")));
+        Assert.Empty(Directory.Exists(_root) ? Directory.GetFileSystemEntries(_root) : []);
+    }
+
+    [Fact]
+    public async Task A_zip_over_the_size_limit_is_refused()
+    {
+        var zip = Zip(("backup.json", ManifestJson("20261220-100000")), ("dump/app/items.bson.gz", System.Security.Cryptography.RandomNumberGenerator.GetBytes(5000)));
+        var ex = await Assert.ThrowsAsync<BackupImportException>(() => _store.ImportZipAsync(zip, Limits with { MaxZipBytes = 1000 }, Ct));
+        Assert.Contains("larger than", ex.Message);
+        Assert.Empty(Directory.GetFileSystemEntries(_root));
+    }
+
+    [Fact]
+    public async Task A_zip_bomb_is_stopped_while_extracting()
+    {
+        // 50 MB of zeros compresses to a few KB.
+        var zip = Zip(("backup.json", ManifestJson("20261220-100000")), ("dump/app/items.bson.gz", new byte[50_000_000]));
+        var ex = await Assert.ThrowsAsync<BackupImportException>(() => _store.ImportZipAsync(zip, Limits, Ct));
+        Assert.Contains("unpacks to more than", ex.Message);
+        Assert.Empty(await _store.ListAsync(Ct));
+        Assert.Empty(Directory.GetFileSystemEntries(_root));
+    }
+
+    [Fact]
+    public async Task Too_many_entries_are_refused()
+    {
+        var entries = Enumerable.Range(0, 20).Select(i => ($"dump/app/c{i}.bson.gz", new byte[] { 1 })).Prepend(("backup.json", ManifestJson("20261220-100000"))).ToArray();
+        await Assert.ThrowsAsync<BackupImportException>(() => _store.ImportZipAsync(Zip(entries), Limits with { MaxEntries = 10 }, Ct));
+    }
+
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("""{"id":"20261220-100000","createdAt":"2026-12-20T10:00:00Z","databases":["../etc"],"collections":[],"searchIndexes":[],"warnings":[]}""")]
+    [InlineData("""{"id":"20261220-100000","createdAt":"2026-12-20T10:00:00Z","databases":["shop"],"collections":[],"searchIndexes":[],"warnings":[]}""")]
+    public async Task A_bad_manifest_or_one_naming_a_database_without_a_dump_is_refused(string json)
+    {
+        var zip = Zip(("backup.json", System.Text.Encoding.UTF8.GetBytes(json)), ("dump/app/items.bson.gz", [1]));
+        await Assert.ThrowsAsync<BackupImportException>(() => _store.ImportZipAsync(zip, Limits, Ct));
+        Assert.Empty(Directory.GetFileSystemEntries(_root));
+    }
+
+    [Fact]
+    public async Task Something_that_is_not_a_zip_is_refused()
+    {
+        var ex = await Assert.ThrowsAsync<BackupImportException>(() => _store.ImportZipAsync(new MemoryStream("hello"u8.ToArray()), Limits, Ct));
+        Assert.Contains("not a zip", ex.Message);
+    }
+
     [Fact]
     public async Task A_backup_downloads_as_a_zip_with_its_manifest_and_dump()
     {

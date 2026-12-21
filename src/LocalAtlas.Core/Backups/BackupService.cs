@@ -16,6 +16,9 @@ public sealed class BackupServiceOptions
 
     public int SearchIndexAttempts { get; init; } = 5;
 
+    /// <summary>Largest backup zip accepted for upload.</summary>
+    public long MaxUploadBytes { get; init; } = 4L * 1024 * 1024 * 1024;
+
     /// <summary>Tool output lines kept for the page.</summary>
     public int LogLines { get; init; } = 300;
 }
@@ -60,6 +63,39 @@ public sealed class BackupService(
     }
 
     public Task<IReadOnlyList<BackupManifest>> ListAsync(CancellationToken ct) => store.ListAsync(ct);
+
+    /// <summary>The dump files are gzipped already, so a zip unpacks to about its own size; twice allows for deflate.</summary>
+    public BackupImportLimits UploadLimits => new(options.MaxUploadBytes, 2 * options.MaxUploadBytes, 100_000);
+
+    /// <summary>Adds an uploaded backup zip (a download from this or another LocalAtlas) to the list. Restoring it is a separate step.</summary>
+    public Task<BackupOutcome> ImportAsync(Stream zip, CancellationToken ct) =>
+        RunExclusiveAsync(BackupOperationKind.Import, null, async () =>
+        {
+            if (await DiskTooFullAsync(ct) is { } full)
+            {
+                return new BackupOutcome(BackupOperationKind.Import, false, full.Replace("no backup was taken", "nothing was uploaded"), []);
+            }
+            BackupManifest manifest;
+            try
+            {
+                Append("Checking and unpacking the uploaded zip");
+                manifest = await store.ImportZipAsync(zip, UploadLimits, ct);
+            }
+            catch (BackupImportException e)
+            {
+                return new BackupOutcome(BackupOperationKind.Import, false, e.Message, []);
+            }
+            var protectedDbs = manifest.Databases.Where(d => !IsBackedUp(d)).ToList();
+            if (protectedDbs.Count > 0)
+            {
+                await store.DeleteAsync(manifest.Id, ct);
+                return new BackupOutcome(BackupOperationKind.Import, false,
+                    $"The uploaded backup lists {string.Join(", ", protectedDbs)}, which this app never restores, so it was not kept.", []);
+            }
+            return new BackupOutcome(BackupOperationKind.Import, true,
+                $"Uploaded backup {manifest.Id} ({Plural(manifest.Databases.Count, "database")}, {Plural(manifest.Documents, "document")}, " +
+                $"{Plural(manifest.SearchIndexes.Count, "search index", "search indexes")}). Use Restore to load it.", manifest.Warnings, manifest.Id);
+        });
 
     /// <summary>Writes the backup as a zip for download. False when there is no such backup.</summary>
     public Task<bool> WriteZipAsync(string id, Stream destination, CancellationToken ct) =>
@@ -469,6 +505,7 @@ public sealed class BackupService(
     {
         BackupOperationKind.Restore => "restore",
         BackupOperationKind.Delete => "delete",
+        BackupOperationKind.Import => "upload",
         _ => "backup",
     };
 

@@ -40,7 +40,12 @@ relative path is relative to the compose file that declares the service (with `i
 LocalAtlasForDev folder). On Linux the folder must be writable by uid 1654, the app's user:
 `mkdir -p backups && sudo chown 1654 backups`.
 
-**Download** gives a backup as a zip. Unzip it into the backups folder and it appears in the list again.
+**Download** gives a backup as a zip. **Upload…** adds such a zip back to the list (from this machine or a
+colleague's), after which **Restore** loads it. Uploads are checked before anything is written: only
+`backup.json` and `dump/<database>/<file>.gz` entries are accepted, any path that could leave the backup folder
+is refused, and the zip may be at most `LocalAtlas__Backups__MaxUploadMb` (default 4096 MB) and unpack to at
+most twice that. An upload keeps its backup id unless that id is taken. Unzipping a download into the backups
+folder by hand works too.
 
 Backups use the same disk as the database. mongot stops building search indexes at about 85% disk use, so the
 page warns from 80% and refuses to take a backup from 85%.
@@ -60,6 +65,7 @@ example `AllowedHosts: "localhost;127.0.0.1;myhost"`.
 | `POST /api/backups/{id}/restore?backupFirst=false` | Restores (backupFirst defaults to true) |
 | `DELETE /api/backups/{id}` | Deletes a backup |
 | `GET /api/backups/{id}/download` | The backup as a zip |
+| `POST /api/backups/upload` with the zip as the body | Adds an uploaded backup; 400 says why one is refused |
 
 Success is 200 with the outcome as JSON. A failure is 500 with the outcome, 409 if another operation is
 running, 404 for an unknown backup and 400 for a malformed id or a missing header.

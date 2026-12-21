@@ -13,6 +13,18 @@ public sealed class FakeBackupStore : IBackupStore
     public List<string> Deleted { get; } = [];
     public long Size { get; set; } = 4096;
     public HashSet<string> MissingDumps { get; } = [];
+    public BackupManifest? ImportResult { get; set; }
+    public Exception? ImportError { get; set; }
+    public BackupImportLimits? ImportLimits { get; private set; }
+
+    public Task<BackupManifest> ImportZipAsync(Stream zip, BackupImportLimits limits, CancellationToken ct)
+    {
+        ImportLimits = limits;
+        if (ImportError is not null) throw ImportError;
+        var m = ImportResult ?? throw new InvalidOperationException("set ImportResult");
+        Saved[m.Id] = m;
+        return Task.FromResult(m);
+    }
 
     public bool HasDump(string id, string database) => !MissingDumps.Contains(database);
 
