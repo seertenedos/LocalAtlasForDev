@@ -1,5 +1,5 @@
-# Weekly update pull requests. Small updates arrive together, one pull request per list below; a new major version of
-# a package gets its own, because it is more likely to break something. Nothing merges by itself.
+# Weekly update pull requests. Updates arrive together, one pull request per list below, except that a new major
+# version of an app package or test tool gets its own, because it is more likely to break something. Nothing merges by itself.
 # Not covered here, because Dependabot can't track it: MONGODB_TOOLS_VERSION in the Dockerfile. The image-scan
 # workflow reports a newer one. The database version in compose.yml is a deliberate choice, so it is left alone too.
 version: 2

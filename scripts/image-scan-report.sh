@@ -30,8 +30,8 @@ fixable=$(awk -F'\t' '$6 == "image" && $5 != "-"' <<<"$edge_findings")
 if [ -n "$fixable" ]; then
   echo "### Fixes are out for packages in the image"
   echo
-  echo "Merge the open Dependabot pull request for the base images or app packages. If there is none yet, the fixed"
-  echo "base image has not been published, and it should follow within days."
+  echo "Merge the open Dependabot pull request for the base images or app packages. If there is none, the fixed base"
+  echo "image may not be published yet. Once it is, its digest in the Dockerfile can also be raised by hand."
   table <<<"$fixable"
 fi
 

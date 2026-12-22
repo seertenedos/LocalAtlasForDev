@@ -73,8 +73,10 @@ jobs:
           name: image-scan
       - name: Open, update or close the issue
         run: |
-          number=$(gh issue list --state open --author "app/github-actions" --limit 100 --json number,title \
-            --jq '[.[] | select(.title == env.TITLE) | .number][0] // empty')
+          # Matched on the author too, so nobody else's issue with this title is ever edited or closed.
+          gh api --paginate "repos/$GH_REPO/issues?state=open&per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and .title == env.TITLE) | .number' > numbers
+          number=$(head -1 numbers)
           if [ ! -s report.md ]; then
             [ -z "$number" ] || gh issue close "$number" --comment "The latest scan found nothing left to do."
             exit 0
