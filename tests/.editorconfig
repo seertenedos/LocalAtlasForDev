@@ -1,0 +1,3 @@
+[*.cs]
+# Asks for a cancellation token in every awaited call, so a cancelled run stops sooner. These tests take milliseconds.
+dotnet_diagnostic.xUnit1051.severity = none
