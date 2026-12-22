@@ -5,6 +5,47 @@ Oversight for a local MongoDB 9 with Search, for development. Compose brings up 
 health, slow queries, index advice, and backup and restore that keeps search index definitions: a small,
 local version of what the Atlas UI gives you.
 
+<a href="docs/images/overview.png"><img src="docs/images/overview.png" alt="Overview page: database, search and disk are healthy, and one problem is listed under Why is it slow: a query scans shop.orders without an index"></a>
+
+The Overview says what is wrong and links to where to look. The screenshots show a made-up shop database.
+
+## Screenshots
+
+Click one to see it full size.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/slow-queries.png"><img src="docs/images/slow-queries.png" alt="Slow queries page: query shapes ranked by documents examined per document returned, with collection scans flagged"></a>
+      <br><b>Slow queries</b>: which queries read far more documents than they return.
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/index-advice.png"><img src="docs/images/index-advice.png" alt="Index advice page: a suggested index with its createIndex command and a Create index button"></a>
+      <br><b>Index advice</b>: a suggested index for those queries, created with one click.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/search-indexes.png"><img src="docs/images/search-indexes.png" alt="Search indexes page: the list of indexes with their status, and the editor open on one of them"></a>
+      <br><b>Search indexes</b>: create, edit and delete them, with live status, size and lag.
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/search-tester.png"><img src="docs/images/search-tester.png" alt="Search tester page: results of a text search with matching words highlighted and a score for each"></a>
+      <br><b>Search tester</b>: try a search and see what matches, how it scores and why.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/memory-and-disk.png"><img src="docs/images/memory-and-disk.png" alt="Overview page: table and charts comparing memory and disk used by mongod and mongot"></a>
+      <br><b>Memory and disk</b>: what the database and the search engine each use.
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/backups.png"><img src="docs/images/backups.png" alt="Backups page: a finished backup with Download, Restore and Delete buttons"></a>
+      <br><b>Backups</b>: back up and restore, including search index definitions.
+    </td>
+  </tr>
+</table>
+
 ## Quick start
 
 You need Docker (Compose v2) with about 2 GB of free memory. Nothing else.
