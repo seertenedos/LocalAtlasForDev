@@ -92,7 +92,7 @@ you run `docker compose pull` and `docker compose up -d` to update it. To stay o
 number without the `v`, such as `0.1.0`. Set it to `edge` for the newest build of `main` (Intel/AMD only).
 
 Only this repository's workflows can publish the image, and each one carries a signed build provenance
-attestation: `gh attestation verify oci://ghcr.io/seertenedos/localatlasfordev:latest --owner seertenedos`.
+attestation: `gh attestation verify oci://ghcr.io/seertenedos/localatlasfordev:latest --repo seertenedos/LocalAtlasForDev`.
 
 ## What is in the UI
 

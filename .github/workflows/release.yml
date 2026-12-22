@@ -5,7 +5,7 @@ name: release
 #   tag vX.Y.Z on a main commit -> :X.Y.Z, :X.Y and :latest (amd64 and arm64), after the owner approves
 #                                  the run in the "release" environment
 # Every pushed image gets a signed build provenance attestation, so anyone can check where it came from:
-#   gh attestation verify oci://ghcr.io/seertenedos/db-oversight:<tag> --owner seertenedos
+#   gh attestation verify oci://ghcr.io/seertenedos/db-oversight:<tag> --repo seertenedos/db-oversight
 # The project was called LocalAtlasForDev up to 0.1.0. Each image is also pushed under that name, so compose files
 # that still use it get updates. The repository is checked by its id, which a rename does not change.
 on:

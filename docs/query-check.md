@@ -6,9 +6,9 @@ application's tests run, and fails the build if any of their queries scanned a c
 It is two HTTP calls around your tests:
 
 ```
-curl -sS --fail-with-body -X POST -H 'X-DbOversight: 1' 'http://127.0.0.1:5080/api/query-check/start?database=shop'
+curl -sS --fail-with-body -X POST -H 'X-LocalAtlas: 1' 'http://127.0.0.1:5080/api/query-check/start?database=shop'
 dotnet test        # or whatever runs your tests against this MongoDB
-curl -sS --fail-with-body -X POST -H 'X-DbOversight: 1' 'http://127.0.0.1:5080/api/query-check/finish'
+curl -sS --fail-with-body -X POST -H 'X-LocalAtlas: 1' 'http://127.0.0.1:5080/api/query-check/finish'
 ```
 
 The last command prints the report and exits with an error unless the check passed:
@@ -32,10 +32,10 @@ With this stack added to your repository as in [adopting.md](adopting.md):
       - name: Wait for the stack
         run: timeout 300 sh -c 'until curl -fsS http://127.0.0.1:5080/healthz/setup; do sleep 3; done'
       - name: Start the query check
-        run: curl -sS --fail-with-body -X POST -H 'X-DbOversight: 1' 'http://127.0.0.1:5080/api/query-check/start?database=shop'
+        run: curl -sS --fail-with-body -X POST -H 'X-LocalAtlas: 1' 'http://127.0.0.1:5080/api/query-check/start?database=shop'
       - run: dotnet test
       - name: No collection scans
-        run: curl -sS --fail-with-body -X POST -H 'X-DbOversight: 1' 'http://127.0.0.1:5080/api/query-check/finish'
+        run: curl -sS --fail-with-body -X POST -H 'X-LocalAtlas: 1' 'http://127.0.0.1:5080/api/query-check/finish'
 ```
 
 Your tests must create the same indexes your application has in production.

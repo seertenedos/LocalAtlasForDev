@@ -55,7 +55,7 @@ names of settings still work:
 
 | Old name | New name |
 | --- | --- |
-| `LOCALATLAS_*` in `.env` | `DB_OVERSIGHT_*`. If both are set, the new name wins |
+| `LOCALATLAS_*` in `.env` | `DB_OVERSIGHT_*`, which need the new `compose.yml`. If both are set, the new name wins |
 | `LocalAtlas__*` environment variables on the app | `DbOversight__*`. If both are set, the old name wins, and the app logs a warning |
 | `X-LocalAtlas` request header | `X-DbOversight` |
 
