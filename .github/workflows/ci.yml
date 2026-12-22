@@ -144,8 +144,18 @@ jobs:
             sleep 3
           done
           echo "cache bytes: $cache"; [ "$cache" = "536870912" ]
-          # The app looks for new databases every 30 seconds. "Profiling picked up a new database" below checks this one.
+          # The app looks for new databases every 30 seconds. Watch for that in the background while the next steps
+          # run; "Profiling picked up a new database" below reads the result.
           q 'db.getSiblingDB("ci_newdb").c.insertOne({a:1})'
+          watch() {
+            for i in $(seq 1 20); do
+              level=$(q 'db.getSiblingDB("ci_newdb").getProfilingStatus().was')
+              [ "$level" = "2" ] && { echo "ok after $i checks"; return; }
+              sleep 3
+            done
+            echo "failed, profiling level on new database: $level"
+          }
+          { watch > "$RUNNER_TEMP/profiling.tmp"; mv "$RUNNER_TEMP/profiling.tmp" "$RUNNER_TEMP/profiling"; } </dev/null >/dev/null 2>&1 &
       - name: Setup page renders
         run: curl -fsS http://127.0.0.1:5080/setup | grep -q "Setup"
       # Facts the design listed as unverified: is the mongot heap cap honoured, which metric names does a
@@ -224,16 +234,12 @@ jobs:
           dotnet build tests/DbOversight.E2E.Tests -c Release
           # The script comes with the Microsoft.Playwright package, so the browser always matches its version.
           pwsh tests/DbOversight.E2E.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps --only-shell chromium
-      # The database was created right after setup. This must stay before the integration tests and the restore below:
-      # they turn profiling on themselves, which would hide an app that no longer does.
+      # Waits for the background check started under "Runtime settings applied". This must stay before the integration
+      # tests and the restore below: they turn profiling on themselves, which would hide an app that no longer does.
       - name: Profiling picked up a new database
         run: |
-          for i in $(seq 1 20); do
-            level=$(docker compose exec -T mongod mongosh --quiet -u admin -p devpassword --authenticationDatabase admin --eval 'db.getSiblingDB("ci_newdb").getProfilingStatus().was')
-            [ "$level" = "2" ] && { echo "picked up after $i checks"; exit 0; }
-            sleep 3
-          done
-          echo "profiling level on new database: $level"; exit 1
+          for i in $(seq 1 90); do [ -f "$RUNNER_TEMP/profiling" ] && break; sleep 1; done
+          cat "$RUNNER_TEMP/profiling"; grep -q '^ok' "$RUNNER_TEMP/profiling"
       - name: Integration tests against the running stack
         env:
           DB_OVERSIGHT_IT_MONGO: mongodb://admin:devpassword@127.0.0.1:27017/?directConnection=true&authSource=admin
