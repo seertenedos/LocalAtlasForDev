@@ -8,7 +8,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
-    "@types/node": "22.10.0",
+    "@types/node": "26.6.12",
     "mongodb": "7.10.1"
   }
 }
