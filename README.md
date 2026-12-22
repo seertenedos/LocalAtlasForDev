@@ -61,7 +61,7 @@ You need Docker (Compose v2) with about 2 GB of free memory. There is nothing to
 compose file into an empty folder and start it, which pulls the prebuilt images.
 
 ```
-curl -fsSLO https://raw.githubusercontent.com/seertenedos/LocalAtlasForDev/main/compose.yml
+curl -fsSLO https://raw.githubusercontent.com/seertenedos/db-oversight/main/compose.yml
 docker compose up -d
 ```
 
@@ -88,11 +88,11 @@ Stop with `docker compose down`; add `-v` to delete the data and start over.
 
 The app runs from the newest release, on both Intel/AMD and ARM machines. Docker keeps using the copy it has until
 you run `docker compose pull` and `docker compose up -d` to update it. To stay on one
-[release](https://github.com/seertenedos/LocalAtlasForDev/releases), set `DB_OVERSIGHT_VERSION` in `.env` to its
-number without the `v`, such as `0.1.0`. Set it to `edge` for the newest build of `main` (Intel/AMD only).
+[release](https://github.com/seertenedos/db-oversight/releases), set `DB_OVERSIGHT_VERSION` in `.env` to its
+number without the `v`, such as `0.2.0`. Set it to `edge` for the newest build of `main` (Intel/AMD only).
 
 Only this repository's workflows can publish the image, and each one carries a signed build provenance
-attestation: `gh attestation verify oci://ghcr.io/seertenedos/localatlasfordev:latest --repo seertenedos/LocalAtlasForDev`.
+attestation: `gh attestation verify oci://ghcr.io/seertenedos/db-oversight:latest --repo seertenedos/db-oversight`.
 
 ## What is in the UI
 
@@ -169,4 +169,4 @@ not provide, review or support it. The MongoDB server and search engine it runs 
 covered by MongoDB's licence terms, not by this project. The app image also contains MongoDB's Database Tools
 (`mongodump` and `mongorestore`) under the Apache License 2.0.
 
-Please report problems with this project [here](https://github.com/seertenedos/LocalAtlasForDev/issues), not to MongoDB.
+Please report problems with this project [here](https://github.com/seertenedos/db-oversight/issues), not to MongoDB.

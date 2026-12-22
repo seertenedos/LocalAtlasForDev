@@ -1,7 +1,8 @@
 # DB Oversight: MongoDB 9 with Search (mongot) in one container, plus the oversight app.
 # Layout chosen from the compose spike; see spike/README.md. Settings and pinned versions come from
 # .env (copy .env.example); every value has a default here so a bare `docker compose up` works.
-name: localatlas
+# Before 0.2.0 this was "localatlas". To keep the data of such an install, put COMPOSE_PROJECT_NAME=localatlas in .env.
+name: db-oversight
 services:
   # Owns the network the other two containers share, and does nothing else. mongot's health (8080) and
   # metrics (9946) listen on loopback only, so the app must share a network namespace with it. If mongod
@@ -49,20 +50,20 @@ services:
 
   app:
     # The published image, so nothing is built. To run your own changes, add compose.build.yml.
-    image: ghcr.io/seertenedos/localatlasfordev:${DB_OVERSIGHT_VERSION:-${LOCALATLAS_VERSION:-latest}}
+    image: ghcr.io/seertenedos/db-oversight:${DB_OVERSIGHT_VERSION:-${LOCALATLAS_VERSION:-latest}}
     network_mode: "service:net"
     depends_on:
       mongod:
         condition: service_healthy
     environment:
-      LocalAtlas__Metrics__DataPath: /data/db
-      LocalAtlas__Mongo__Host: localhost
-      LocalAtlas__Mongo__User: ${DB_OVERSIGHT_ADMIN_USER:-${LOCALATLAS_ADMIN_USER:-admin}}
-      LocalAtlas__Mongo__Password: ${DB_OVERSIGHT_ADMIN_PASSWORD:-${LOCALATLAS_ADMIN_PASSWORD:-devpassword}}
-      LocalAtlas__Setup__AdminUser: ${DB_OVERSIGHT_ADMIN_USER:-${LOCALATLAS_ADMIN_USER:-admin}}
+      DbOversight__Metrics__DataPath: /data/db
+      DbOversight__Mongo__Host: localhost
+      DbOversight__Mongo__User: ${DB_OVERSIGHT_ADMIN_USER:-${LOCALATLAS_ADMIN_USER:-admin}}
+      DbOversight__Mongo__Password: ${DB_OVERSIGHT_ADMIN_PASSWORD:-${LOCALATLAS_ADMIN_PASSWORD:-devpassword}}
+      DbOversight__Setup__AdminUser: ${DB_OVERSIGHT_ADMIN_USER:-${LOCALATLAS_ADMIN_USER:-admin}}
       # atlas-local takes no mongod startup flags, so the app applies these at runtime on every start.
-      LocalAtlas__Setup__CacheSizeMb: ${DB_OVERSIGHT_CACHE_SIZE_MB:-${LOCALATLAS_CACHE_SIZE_MB:-512}}
-      LocalAtlas__Setup__ProfileSizeMb: ${DB_OVERSIGHT_PROFILE_SIZE_MB:-${LOCALATLAS_PROFILE_SIZE_MB:-16}}
+      DbOversight__Setup__CacheSizeMb: ${DB_OVERSIGHT_CACHE_SIZE_MB:-${LOCALATLAS_CACHE_SIZE_MB:-512}}
+      DbOversight__Setup__ProfileSizeMb: ${DB_OVERSIGHT_PROFILE_SIZE_MB:-${LOCALATLAS_PROFILE_SIZE_MB:-16}}
     restart: unless-stopped
     volumes:
       # Read-only, only so the app can read free disk space of the data volume.

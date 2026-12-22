@@ -41,6 +41,9 @@ by name instead. Change credentials only with a full reset: the root user is cre
 
 ## Upgrade
 
+If you first installed this as LocalAtlasForDev (0.1.0 or older), read
+[Upgrading from LocalAtlasForDev](#upgrading-from-localatlasfordev) before step 2.
+
 1. Take a backup first if the data matters: **Back up now** on the Backups page saves the data and the search
    index definitions. See [backups.md](backups.md).
 2. Get the new `compose.yml`: download it again as in the README's quick start. With a checkout, run `git pull`
@@ -50,8 +53,22 @@ by name instead. Change credentials only with a full reset: the root user is cre
 
 ### Upgrading from LocalAtlasForDev
 
-DB Oversight is the new name of LocalAtlasForDev. Your data, search indexes and backups carry over, and the old
-names of settings still work:
+DB Oversight is the new name of LocalAtlasForDev. **Before you start the new `compose.yml`**, add this line to the
+`.env` next to it:
+
+```
+COMPOSE_PROJECT_NAME=localatlas
+```
+
+Docker names volumes after the Compose project, and the project's name changed. Without the line, Compose reports
+that the ports are in use or starts with an empty database. Your data is not lost. Stop the new
+project with `docker compose -p db-oversight down`, add the line, then run `docker compose up -d` again. Skip it if your own project pulls this stack in with `include`, because the volumes
+then carry your project's name.
+
+If `.env` sets `LOCALATLAS_VERSION` to 0.1.0 or an alpha, change it to `latest` or a version from 0.2.0 on: older
+ones exist only at the old image address, `ghcr.io/seertenedos/localatlasfordev`.
+
+The old names of settings still work:
 
 | Old name | New name |
 | --- | --- |
