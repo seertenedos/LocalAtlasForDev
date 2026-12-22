@@ -1,0 +1,145 @@
+@implements IDisposable
+@using DbOversight.Core.Metrics
+@using DbOversight.Core.Resources
+@using DbOversight.Core.Search
+@inject ResourceUsageMonitor Monitor
+@inject TimeProvider Clock
+
+<section id="resources" class="resources">
+    <h2>Memory and disk: database vs search</h2>
+    @{
+        var u = Monitor.Latest;
+    }
+    @if (u is null)
+    {
+        <p>Waiting for the first reading...</p>
+    }
+    else
+    {
+        @foreach (var problem in u.Problems)
+        {
+            <p class="si-alert si-alert-warn">@problem</p>
+        }
+        <div class="table-scroll">
+            <table class="data resources-table">
+                <thead>
+                    <tr><th></th><th class="num">Database (mongod)</th><th class="num">Search (mongot)</th></tr>
+                </thead>
+                <tbody>
+                    <tr data-row="resident">
+                        <th>Memory in use (resident)</th>
+                        <td class="num">@B(u.MongodMemory?.ResidentBytes)</td>
+                        <td class="num">@B(u.Mongot?.Memory.ResidentBytes)</td>
+                    </tr>
+                    <tr data-row="cache">
+                        <th>Cache / heap used</th>
+                        <td class="num">@Of(u.MongodMemory?.CacheUsedBytes, u.MongodMemory?.CacheMaxBytes) <small>WiredTiger cache</small></td>
+                        <td class="num">@Of(u.Mongot?.Memory.HeapUsedBytes, u.Mongot?.Memory.HeapMaxBytes) <small>JVM heap</small></td>
+                    </tr>
+                    <tr data-row="on-disk">
+                        <th>Data on disk</th>
+                        <td class="num">@B(u.UserOnDiskBytes) <small>collections + indexes</small></td>
+                        <td class="num">@B(u.Mongot?.IndexFilesBytes) <small>search index files</small></td>
+                    </tr>
+                    <tr data-row="logical">
+                        <th>Contents</th>
+                        <td class="num">@DisplayFormat.Count(u.UserDocuments) docs, @B(u.UserDataBytes) uncompressed</td>
+                        <td class="num">@DisplayFormat.Count(u.Mongot?.IndexedDocuments) docs in @(u.Mongot?.IndexCount ?? 0) @((u.Mongot?.IndexCount ?? 0) == 1 ? "index" : "indexes")</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        @if (u.Databases is { Count: > 0 } dbs)
+        {
+            <details class="resources-dbs">
+                <summary>Per database</summary>
+                <table class="data">
+                    <thead>
+                        <tr><th>Database</th><th class="num">Documents</th><th class="num">Uncompressed</th><th class="num">Storage</th><th class="num">Indexes</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in dbs)
+                        {
+                            <tr data-database="@d.Name">
+                                <td>@d.Name</td>
+                                <td class="num">@DisplayFormat.Count(d.Documents)</td>
+                                <td class="num">@B(d.DataBytes)</td>
+                                <td class="num">@B(d.StorageBytes)</td>
+                                <td class="num">@B(d.IndexBytes)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </details>
+        }
+
+        var hints = SizingGuide.Hints(u);
+        @if (hints.Count > 0)
+        {
+            <details class="resources-dbs">
+                <summary>Sizing Atlas from this</summary>
+                <ul id="sizing-hints">
+                    @foreach (var h in hints)
+                    {
+                        <li data-topic="@h.Topic"><strong>@h.Title.</strong> @h.Text</li>
+                    }
+                </ul>
+            </details>
+        }
+    }
+
+    <div class="charts">
+        <MetricChart Title="Database memory" Lines="MongodMemory" Range="Range" Unit="ChartUnit.Bytes" />
+        <MetricChart Title="Search memory" Lines="MongotMemory" Range="Range" Unit="ChartUnit.Bytes" />
+        <MetricChart Title="Database on disk" Lines="MongodDisk" Range="Range" Unit="ChartUnit.Bytes" />
+        <MetricChart Title="Search indexes on disk" Lines="MongotDisk" Range="Range" Unit="ChartUnit.Bytes" />
+        <MetricChart Title="Whole disk used" Lines="Disk" Range="Range" Unit="ChartUnit.Percent" Max="100" />
+    </div>
+    <details class="resources-dbs">
+        <summary>Which disk is this?</summary>
+        <p class="disk-caveat">@DiskAssessment.Caveat</p>
+    </details>
+</section>
+
+@code {
+    private static readonly MetricChart.Line[] MongodMemory = [new(ResourceSeries.MongodResidentBytes)];
+    private static readonly MetricChart.Line[] MongotMemory = [new(ResourceSeries.MongotResidentBytes)];
+    private static readonly MetricChart.Line[] MongodDisk = [new(ResourceSeries.MongodOnDiskBytes)];
+    private static readonly MetricChart.Line[] MongotDisk = [new(ResourceSeries.MongotIndexBytes)];
+    private static readonly MetricChart.Line[] Disk = [new(MetricNames.DiskUsedPercent)];
+
+    private static readonly TimeSpan Refresh = TimeSpan.FromSeconds(10);
+    private readonly CancellationTokenSource _cts = new();
+
+    [Parameter] public TimeSpan Range { get; set; } = TimeSpan.FromHours(1);
+
+    private static string B(long? v) => DisplayFormat.Bytes(v);
+
+    private static string Of(long? used, long? max) => (used, max) switch
+    {
+        (null, _) => DisplayFormat.Bytes(null),
+        ({ } a, null) => DisplayFormat.Bytes(a),
+        ({ } a, { } b) => $"{DisplayFormat.Bytes(a)} of {DisplayFormat.Bytes(b)}",
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                await Task.Delay(Refresh, Clock, _cts.Token);
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
+        {
+            // Circuit closed.
+        }
+    }
+
+    // The token source is cancelled but not disposed, so the refresh loop can never touch a disposed one.
+    public void Dispose() => _cts.Cancel();
+}

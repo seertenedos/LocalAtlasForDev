@@ -22,13 +22,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 11.0.x
-      - run: dotnet build LocalAtlas.slnx -c Release
+      - run: dotnet build DbOversight.slnx -c Release
       - name: Unit tests
-        run: dotnet test LocalAtlas.slnx -c Release --no-build
+        run: dotnet test DbOversight.slnx -c Release --no-build
       # Gate on the Core test project alone so there is exactly one report; Core is pure logic.
       - name: Core coverage gate
         run: |
-          dotnet test tests/LocalAtlas.Core.Tests -c Release --no-build -s coverage.runsettings --results-directory TestResults
+          dotnet test tests/DbOversight.Core.Tests -c Release --no-build -s coverage.runsettings --results-directory TestResults
           scripts/check-coverage.sh "$(find TestResults -name coverage.cobertura.xml)" "$CORE_COVERAGE_MIN"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -54,8 +54,8 @@ jobs:
           dotnet-version: 11.0.x
       - name: Integration tests
         env:
-          LOCALATLAS_INTEGRATION: "1"
-        run: dotnet test tests/LocalAtlas.Infrastructure.Tests -c Release --logger "console;verbosity=normal"
+          DB_OVERSIGHT_INTEGRATION: "1"
+        run: dotnet test tests/DbOversight.Infrastructure.Tests -c Release --logger "console;verbosity=normal"
 
   # Does the atlas-local image honour JDK_JAVA_OPTIONS for mongot's heap? Run it with a 256 MiB cap
   # (the image's own default is 512 MiB) and read the heap ceiling mongot reports about itself.
@@ -102,12 +102,12 @@ jobs:
         run: docker compose build
       - name: Inspect published static assets in the image
         run: |
-          c=$(docker create localatlas-app)
+          c=$(docker create db-oversight-app)
           # The bundled MongoDB Database Tools must ship with their licence.
           docker cp "$c:/opt/mongodb-tools/LICENSE.md" - >/dev/null
           docker cp "$c:/opt/mongodb-tools/THIRD-PARTY-NOTICES" - >/dev/null
           docker cp "$c:/app/wwwroot" - | tar -t | head -40 || true
-          docker cp "$c:/app/LocalAtlas.Web.staticwebassets.endpoints.json" - | tar -tv || true
+          docker cp "$c:/app/DbOversight.Web.staticwebassets.endpoints.json" - | tar -tv || true
           docker rm "$c"
       - name: Start stack
         run: docker compose up -d
@@ -183,7 +183,7 @@ jobs:
           q 'const d=db.getSiblingDB("compass_check"); d.c.insertOne({a:1}); try { printjson(d.c.aggregate([{$listSearchIndexes:{}}]).toArray()) } catch (e) { print("listSearchIndexes: " + e.message) }' || true
           q 'db.getSiblingDB("compass_check").dropDatabase().ok' || true
       - name: Home page renders
-        run: curl -fsS http://127.0.0.1:5080/ | grep -q LocalAtlas
+        run: curl -fsS http://127.0.0.1:5080/ | grep -q "DB Oversight"
       - name: Search indexes page renders
         run: curl -fsS http://127.0.0.1:5080/search-indexes | grep -q "Search indexes"
       # The runner's own dotnet was removed above to free disk, so install the SDK elsewhere.
@@ -194,8 +194,8 @@ jobs:
           dotnet-version: 11.0.x
       - name: Integration tests against the running stack
         env:
-          LOCALATLAS_IT_MONGO: mongodb://admin:devpassword@127.0.0.1:27017/?directConnection=true&authSource=admin
-        run: dotnet test tests/LocalAtlas.Infrastructure.Tests -c Release --filter "Category=Integration" --logger "console;verbosity=normal"
+          DB_OVERSIGHT_IT_MONGO: mongodb://admin:devpassword@127.0.0.1:27017/?directConnection=true&authSource=admin
+        run: dotnet test tests/DbOversight.Infrastructure.Tests -c Release --filter "Category=Integration" --logger "console;verbosity=normal"
       # End to end for slow queries and index advice: a real collection scan with an in-memory sort must
       # show up on both pages, read from the live profiler.
       - name: Slow queries and index advice see a real query
@@ -217,7 +217,7 @@ jobs:
       - name: Query check passes, fails and notices lost records
         run: |
           q() { docker compose exec -T mongod mongosh --quiet -u admin -p devpassword --authenticationDatabase admin --eval "const d = db.getSiblingDB('qc_ci'); $1"; }
-          check() { curl -sS --fail-with-body -X POST -H 'X-LocalAtlas: 1' "http://127.0.0.1:5080/api/query-check/$1"; }
+          check() { curl -sS --fail-with-body -X POST -H 'X-DbOversight: 1' "http://127.0.0.1:5080/api/query-check/$1"; }
           check 'start?database=qc_ci'
           q 'd.orders.createIndex({ customerId: 1 }); d.orders.insertMany(Array.from({ length: 500 }, (_, i) => ({ customerId: i % 25, total: i })));
              d.orders.find({ customerId: 7 }).toArray(); d.orders.find().toArray();'
@@ -241,12 +241,12 @@ jobs:
           docker compose exec -T -e LD_LIBRARY_PATH=/opt/mongodb-tools/lib app /opt/mongodb-tools/bin/mongodump --version
           q 'const d = db.getSiblingDB("bk"); d.items.insertMany([{ name: "alpha" }, { name: "bravo" }, { name: "charlie" }]);
              d.items.createSearchIndex("default", { mappings: { dynamic: true } });'
-          out=$(curl -sS -X POST -H 'X-LocalAtlas: 1' -H 'Content-Type: application/json' -d '{"note":"ci"}' $api); echo "$out"
+          out=$(curl -sS -X POST -H 'X-DbOversight: 1' -H 'Content-Type: application/json' -d '{"note":"ci"}' $api); echo "$out"
           echo "$out" | jq -e .succeeded
           id=$(echo "$out" | jq -r .backupId)
           curl -fsS $api | jq -e --arg id "$id" '.[] | select(.id == $id) | (.databases | index("bk")) != null and (.searchIndexes | map(.name) | index("default")) != null'
           q 'const d = db.getSiblingDB("bk"); d.items.deleteMany({}); d.extra.insertOne({}); d.items.dropSearchIndex("default");'
-          out=$(curl -sS -X POST -H 'X-LocalAtlas: 1' "$api/$id/restore?backupFirst=true"); echo "$out"
+          out=$(curl -sS -X POST -H 'X-DbOversight: 1' "$api/$id/restore?backupFirst=true"); echo "$out"
           echo "$out" | jq -e .succeeded
           [ "$(q 'db.getSiblingDB("bk").items.countDocuments()')" = "3" ]
           [ "$(q 'db.getSiblingDB("bk").getCollectionNames().includes("extra")')" = "false" ]
@@ -258,14 +258,14 @@ jobs:
           [ "${searched:-}" = ok ] || { echo "the restored search index never answered: ${n:-}"; q 'db.getSiblingDB("bk").items.getSearchIndexes()'; exit 1; }
           curl -fsS -o backup.zip "$api/$id/download"
           unzip -l backup.zip | grep -q "$id/backup.json"
-          curl -fsS -X DELETE -H 'X-LocalAtlas: 1' "$api/$id" | jq -e .succeeded
+          curl -fsS -X DELETE -H 'X-DbOversight: 1' "$api/$id" | jq -e .succeeded
           # Upload the downloaded zip, then restore from it.
-          out=$(curl -sS -X POST -H 'X-LocalAtlas: 1' -H 'Content-Type: application/zip' --data-binary @backup.zip "$api/upload"); echo "$out"
+          out=$(curl -sS -X POST -H 'X-DbOversight: 1' -H 'Content-Type: application/zip' --data-binary @backup.zip "$api/upload"); echo "$out"
           echo "$out" | jq -e --arg id "$id" '.succeeded and .backupId == $id'
           q 'db.getSiblingDB("bk").items.deleteMany({})'
-          curl -fsS -X POST -H 'X-LocalAtlas: 1' "$api/$id/restore?backupFirst=false" | jq -e .succeeded
+          curl -fsS -X POST -H 'X-DbOversight: 1' "$api/$id/restore?backupFirst=false" | jq -e .succeeded
           [ "$(q 'db.getSiblingDB("bk").items.countDocuments()')" = "3" ]
-          curl -fsS -X DELETE -H 'X-LocalAtlas: 1' "$api/$id" | jq -e .succeeded
+          curl -fsS -X DELETE -H 'X-DbOversight: 1' "$api/$id" | jq -e .succeeded
           curl -fsS http://127.0.0.1:5080/backups | grep -q "Backups"
       # Playwright drives every page in a real browser against this same stack. It runs in Playwright's own
       # image (the runner's OS is newer than Playwright supports) on the host network, so 127.0.0.1:5080

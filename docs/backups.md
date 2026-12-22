@@ -6,7 +6,7 @@ The **Backups** page takes and restores backups of the local database, including
 
 - Every user database, written by `mongodump` (one run per database, gzipped). `admin`, `config`, `local`,
   databases whose names start with `__` (mongot's `__mdb_internal_search`) and the setup check's
-  `localatlas_setup` are skipped, so users and passwords are never in a backup.
+  `db_oversight_setup` are skipped, so users and passwords are never in a backup.
 - The definition of every search index on those databases. `mongodump` does not carry search indexes, so the
   app saves them in `backup.json` beside the dump.
 
@@ -35,26 +35,26 @@ dev database that is quiet while you back it up, this does not matter.
 
 By default in the `backups` named volume, mounted at `/backups` in the app container.
 `docker compose down -v` **deletes that volume** along with the data. To keep backups outside Docker, set
-`LOCALATLAS_BACKUP_PATH` in `.env` to a host folder, for example `LOCALATLAS_BACKUP_PATH=./backups`. A
+`DB_OVERSIGHT_BACKUP_PATH` in `.env` to a host folder, for example `DB_OVERSIGHT_BACKUP_PATH=./backups`. A
 relative path is relative to the compose file that declares the service (with `include`, the
-LocalAtlasForDev folder). On Linux the folder must be writable by uid 1654, the app's user:
+DB Oversight folder). On Linux the folder must be writable by uid 1654, the app's user:
 `mkdir -p backups && sudo chown 1654 backups`.
 
 **Download** gives a backup as a zip. **Upload…** adds such a zip back to the list (from this machine or a
 colleague's), after which **Restore** loads it. Uploads are checked before anything is written: only
 `backup.json` and `dump/<database>/<file>.gz` entries are accepted, any path that could leave the backup folder
-is refused, and the zip may be at most `LocalAtlas__Backups__MaxUploadMb` (default 4096 MB) and unpack to at
+is refused, and the zip may be at most `DbOversight__Backups__MaxUploadMb` (default 4096 MB) and unpack to at
 most twice that. An upload keeps its backup id unless that id is taken. Unzipping a download into the backups
 folder by hand works too. The browser upload streams through the page's live connection, which is slow for
 zips of several GB, and no backup or restore can start meanwhile: for those, use
-`curl -H 'X-LocalAtlas: 1' -H 'Content-Type: application/zip' --data-binary @backup.zip http://localhost:5080/api/backups/upload`.
+`curl -H 'X-DbOversight: 1' -H 'Content-Type: application/zip' --data-binary @backup.zip http://localhost:5080/api/backups/upload`.
 
 Backups use the same disk as the database. mongot stops building search indexes at about 85% disk use, so the
 page warns from 80% and refuses to take a backup from 85%.
 
 ## HTTP API
 
-For scripts and CI. Requests that change something need the header `X-LocalAtlas: 1`; a browser will not
+For scripts and CI. Requests that change something need the header `X-DbOversight: 1`; a browser will not
 send it from another site, so a web page cannot trigger a restore. The app also answers only requests
 addressed to `localhost`, `127.0.0.1` or `[::1]` (ASP.NET Core `AllowedHosts`), which stops DNS rebinding. If
 you reach the app under another name, set the `AllowedHosts` environment variable on the app service, for
@@ -73,7 +73,7 @@ Success is 200 with the outcome as JSON. A failure is 500 with the outcome, 409 
 running, 404 for an unknown backup and 400 for a malformed id or a missing header.
 
 ```
-curl -X POST -H 'X-LocalAtlas: 1' -H 'Content-Type: application/json' -d '{"note":"before test run"}' http://localhost:5080/api/backups
+curl -X POST -H 'X-DbOversight: 1' -H 'Content-Type: application/json' -d '{"note":"before test run"}' http://localhost:5080/api/backups
 ```
 
 ## How the tools get there

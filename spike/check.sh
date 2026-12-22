@@ -5,7 +5,7 @@
 set -u
 variant="$1"
 cd "$(dirname "$0")/$variant"
-U="${LOCALATLAS_ADMIN_USER:-admin}"; P="${LOCALATLAS_ADMIN_PASSWORD:-devpassword}"
+U="${DB_OVERSIGHT_ADMIN_USER:-admin}"; P="${DB_OVERSIGHT_ADMIN_PASSWORD:-devpassword}"
 section() { echo; echo "=================== $* ==================="; }
 msh() { docker compose exec -T mongod mongosh --quiet --norc -u "$U" -p "$P" --authenticationDatabase admin "$@"; }
 if [ "$variant" = split ]; then MONGOT_SVC=mongot; else MONGOT_SVC=mongod; fi

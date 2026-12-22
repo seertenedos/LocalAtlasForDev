@@ -1,6 +1,6 @@
 # Security
 
-LocalAtlasForDev is a development tool. Bind it to loopback (the default) and do not expose it to a network.
+DB Oversight is a development tool. Bind it to loopback (the default) and do not expose it to a network.
 
 ## Reporting a vulnerability
 
@@ -20,5 +20,5 @@ Images at `ghcr.io/seertenedos/localatlasfordev` are built and pushed only by th
 Each image has a signed build provenance attestation. Verify one before you trust it:
 
 ```sh
-gh attestation verify oci://ghcr.io/seertenedos/localatlasfordev:edge --repo seertenedos/LocalAtlasForDev
+gh attestation verify oci://ghcr.io/seertenedos/localatlasfordev:edge --owner seertenedos
 ```

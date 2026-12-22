@@ -2,5 +2,5 @@
 #   docker compose -f compose.yml -f compose.build.yml up -d --build
 services:
   app:
-    image: localatlas-app
+    image: db-oversight-app
     build: .

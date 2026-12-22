@@ -1,0 +1,361 @@
+@page "/search-indexes"
+@rendermode InteractiveServer
+@implements IDisposable
+@using DbOversight.Core.Metrics
+@using DbOversight.Core.Models
+@using DbOversight.Core.Search
+@inject SearchIndexManager Manager
+@inject TimeProvider Time
+
+<PageTitle>Search indexes · DB Oversight</PageTitle>
+
+<div class="si-header">
+    <h1>Search indexes</h1>
+    <div class="si-actions">
+        <span class="si-updated">@if (_overview is not null) { <text>Updated <LocalTime Value="_overview.LoadedAt" Format="HH:mm:ss" /></text> }</span>
+        <button class="si-btn" id="si-refresh" @onclick="RefreshNowAsync">Refresh</button>
+        <button class="si-btn si-primary" id="si-new" @onclick="() => OpenCreate(null)" disabled="@(_editor is not null)">New index</button>
+    </div>
+</div>
+
+@if (_overview?.Banner is { } banner)
+{
+    <div class="si-alert si-alert-warn" role="alert" id="si-banner">@banner</div>
+}
+@if (_overview?.Disk is { } disk)
+{
+    <p class="si-disk" title="@DiskAssessment.Caveat">
+        Disk: @DisplayFormat.Bytes(disk.Usage.UsedBytes) used of @DisplayFormat.Bytes(disk.Usage.TotalBytes) (@disk.Usage.UsedPercent.ToString("0.#")%).
+    </p>
+}
+@if (_overview is { Problems.Count: > 0 })
+{
+    <ul class="si-alert si-alert-bad" id="si-problems">
+        @foreach (var p in _overview.Problems)
+        {
+            <li>@p</li>
+        }
+    </ul>
+}
+@if (_message is not null)
+{
+    <div class="si-alert @(_messageFailed ? "si-alert-bad" : "si-alert-ok")" id="si-message" role="@(_messageFailed ? "alert" : "status")">@_message</div>
+}
+
+@if (_editor is not null)
+{
+    <section class="si-editor" id="si-editor">
+        <h2>@(_editor.IsEdit ? $"Edit {_editor.Name}" : "New search index")</h2>
+        <div class="si-grid">
+            <label>Database
+                <input id="si-db" @bind="_editor.Database" @bind:event="oninput" @bind:after="Revalidate" disabled="@_editor.IsEdit" list="si-dbs" />
+            </label>
+            <label>Collection
+                <input id="si-coll" @bind="_editor.Collection" @bind:event="oninput" @bind:after="Revalidate" disabled="@_editor.IsEdit" list="si-colls" />
+            </label>
+            <label>Index name
+                <input id="si-name" @bind="_editor.Name" @bind:event="oninput" @bind:after="Revalidate" disabled="@_editor.IsEdit" />
+            </label>
+            @if (!_editor.IsEdit)
+            {
+                <label>Start from
+                    <select id="si-template" value="@_editor.TemplateKey" @onchange="TemplateChanged">
+                        @foreach (var t in SearchIndexManager.Templates)
+                        {
+                            <option value="@t.Key">@t.Title</option>
+                        }
+                    </select>
+                </label>
+            }
+            else
+            {
+                <label>Type <input value="@DisplayFormat.TypeLabel(_editor.Type)" disabled /></label>
+            }
+        </div>
+        <datalist id="si-dbs">
+            @foreach (var db in _collections.Select(c => c.Database).Distinct())
+            {
+                <option value="@db"></option>
+            }
+        </datalist>
+        <datalist id="si-colls">
+            @foreach (var c in _collections.Where(c => c.Database == _editor.Database))
+            {
+                <option value="@c.Collection"></option>
+            }
+        </datalist>
+        @if (!_editor.IsEdit && SearchIndexManager.Templates.FirstOrDefault(t => t.Key == _editor.TemplateKey) is { } chosen)
+        {
+            <p class="si-hint">@chosen.Description</p>
+        }
+        @if (!_editor.IsEdit)
+        {
+            <p class="si-hint">If the collection does not exist yet it is created, so you can set up indexes before loading data.</p>
+        }
+        <label class="si-json-label">Definition (JSON)
+            <textarea id="si-json" spellcheck="false" rows="16" @bind="_editor.DefinitionJson" @bind:event="oninput" @bind:after="Revalidate"></textarea>
+        </label>
+        @if (_validation is { Errors.Count: > 0 })
+        {
+            <ul class="si-errors" id="si-errors">
+                @foreach (var e in _validation.Errors)
+                {
+                    <li>@e</li>
+                }
+            </ul>
+        }
+        @if (_validation is { Warnings.Count: > 0 })
+        {
+            <ul class="si-warnings" id="si-warnings">
+                @foreach (var w in _validation.Warnings)
+                {
+                    <li>@w</li>
+                }
+            </ul>
+        }
+        @if (_saveErrors.Count > 0)
+        {
+            <ul class="si-errors" id="si-save-errors">
+                @foreach (var e in _saveErrors)
+                {
+                    <li>@e</li>
+                }
+            </ul>
+        }
+        <div class="si-actions">
+            <button class="si-btn si-primary" id="si-save" @onclick="SaveAsync" disabled="@(_busy || _validation is { IsValid: false })">
+                @(_editor.IsEdit ? "Save changes" : "Create index")
+            </button>
+            <button class="si-btn" id="si-cancel" @onclick="CloseEditor" disabled="@_busy">Cancel</button>
+        </div>
+        @if (_editor.IsEdit)
+        {
+            <p class="si-hint">Saving rebuilds the index in the background. The old version keeps answering queries until the new one is ready.</p>
+        }
+    </section>
+}
+
+@if (_overview is null)
+{
+    <p id="si-loading">Loading search indexes…</p>
+}
+else if (_overview.Rows.Count == 0 && _overview.Problems.Count == 0)
+{
+    <p id="si-empty">No search indexes yet. Use <strong>New index</strong> to create one.</p>
+}
+else if (_overview.Rows.Count > 0)
+{
+    <table class="si-table" id="si-table">
+        <thead>
+            <tr>
+                <th>Database.Collection</th>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Queryable</th>
+                <th class="num">Documents</th>
+                <th class="num">Size</th>
+                <th class="num">Lag</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in _overview.Rows)
+            {
+                var i = row.Index;
+                var key = Key(i);
+                <tr data-index="@key">
+                    <td>@i.Database.@i.Collection</td>
+                    <td>@i.Name</td>
+                    <td>@DisplayFormat.TypeLabel(i.Type)</td>
+                    <td>
+                        <span class="si-badge si-@DisplayFormat.StatusTone(i.Status)">@DisplayFormat.StatusLabel(i.Status)</span>
+                        @if (i.StatusMessage is { } msg)
+                        {
+                            <div class="si-status-msg">@msg</div>
+                        }
+                        @if (row.DiskWarning is { } warn)
+                        {
+                            <div class="si-disk-warn">⚠ @warn</div>
+                        }
+                    </td>
+                    <td>@(i.Queryable ? "Yes" : "No")</td>
+                    <td class="num">@DisplayFormat.Count(row.Metrics?.Documents)</td>
+                    <td class="num">@DisplayFormat.Bytes(row.Metrics?.SizeBytes)</td>
+                    <td class="num">@DisplayFormat.Lag(row.Metrics?.ReplicationLagMs)</td>
+                    <td class="si-row-actions">
+                        @if (_confirmDelete == key)
+                        {
+                            <span>Delete @i.Name?</span>
+                            <button class="si-btn si-danger" data-action="confirm-delete" @onclick="() => DeleteAsync(i)" disabled="@_busy">Delete</button>
+                            <button class="si-btn" data-action="cancel-delete" @onclick="() => _confirmDelete = null">Keep</button>
+                        }
+                        else
+                        {
+                            <a class="si-btn" data-action="test" href="@TestLink(i)">Test</a>
+                            <button class="si-btn" data-action="edit" @onclick="() => OpenEdit(i)" disabled="@(_editor is not null || i.Status == SearchIndexStatus.Deleting)">Edit</button>
+                            <button class="si-btn" data-action="delete" @onclick="() => _confirmDelete = key" disabled="@(i.Status == SearchIndexStatus.Deleting)">Delete</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="si-hint">Documents, size and lag come from mongot's metrics. Status refreshes every few seconds while an index builds.</p>
+}
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private SearchIndexOverview? _overview;
+    private SearchIndexEditorModel? _editor;
+    private ValidationResult? _validation;
+    private IReadOnlyList<string> _saveErrors = [];
+    private IReadOnlyList<MongoNamespace> _collections = [];
+    private string? _confirmDelete;
+    private string? _message;
+    private bool _messageFailed;
+    private bool _busy;
+    private CancellationTokenSource? _wake;
+
+    private static string Key(SearchIndexInfo i) => $"{i.Database}.{i.Collection}/{i.Name}";
+
+    private static string TestLink(SearchIndexInfo i) =>
+        $"/search-tester?index={Uri.EscapeDataString(Key(i))}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+        try
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                await LoadAsync();
+                _wake?.Dispose();
+                _wake = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+                try
+                {
+                    await Task.Delay(SearchIndexRefreshPolicy.Interval(_overview!), Time, _wake.Token);
+                }
+                catch (OperationCanceledException) when (!_cts.IsCancellationRequested)
+                {
+                    // Woken early by Refresh or a change; loop and load again.
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Circuit closed.
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _overview = await Manager.LoadAsync(_cts.Token);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>Ends the current wait so the loop reloads straight away.</summary>
+    private void WakePolling() => _wake?.Cancel();
+
+    private Task RefreshNowAsync()
+    {
+        WakePolling();
+        return Task.CompletedTask;
+    }
+
+    private async Task OpenCreate(MongoNamespace? target)
+    {
+        _message = null;
+        _saveErrors = [];
+        _editor = SearchIndexEditorModel.ForCreate(target);
+        Revalidate();
+        _collections = await Manager.ListCollectionsAsync(_cts.Token);
+    }
+
+    private void OpenEdit(SearchIndexInfo index)
+    {
+        _message = null;
+        _saveErrors = [];
+        _editor = SearchIndexEditorModel.ForEdit(index);
+        Revalidate();
+    }
+
+    private void CloseEditor()
+    {
+        _editor = null;
+        _validation = null;
+        _saveErrors = [];
+    }
+
+    private void TemplateChanged(ChangeEventArgs e)
+    {
+        _editor?.ApplyTemplate(e.Value?.ToString() ?? "");
+        Revalidate();
+    }
+
+    private void Revalidate()
+    {
+        _saveErrors = [];
+        _validation = _editor?.Validate();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_editor is null)
+        {
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var draft = _editor.ToDraft();
+            var result = _editor.IsEdit
+                ? await Manager.UpdateAsync(draft, _cts.Token)
+                : await Manager.CreateAsync(draft, _cts.Token);
+            if (result.Succeeded)
+            {
+                _messageFailed = false;
+                _message = _editor.IsEdit
+                    ? $"Saved {draft.Name}. mongot is rebuilding it; status updates below."
+                    : $"Created {draft.Name} on {draft.Database.Trim()}.{draft.Collection.Trim()}. It starts as PENDING while mongot builds it.";
+                CloseEditor();
+                WakePolling();
+            }
+            else
+            {
+                _saveErrors = result.Errors;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(SearchIndexInfo index)
+    {
+        _busy = true;
+        try
+        {
+            var result = await Manager.DropAsync(index.Database, index.Collection, index.Name, _cts.Token);
+            _confirmDelete = null;
+            _messageFailed = !result.Succeeded;
+            _message = result.Succeeded
+                ? $"Deleting {index.Name}. It disappears once mongot has removed it."
+                : $"Could not delete {index.Name}: {string.Join(" ", result.Errors)}";
+            WakePolling();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+    }
+}

@@ -1,11 +1,13 @@
 name: release
 # Publishes the app image to GitHub Container Registry. Only this repository can publish, and only from
 # code that has already passed CI on main:
-#   ci passes on a push to main -> ghcr.io/<owner>/localatlasfordev:edge and :sha-<commit> (amd64)
+#   ci passes on a push to main -> ghcr.io/<owner>/db-oversight:edge and :sha-<commit> (amd64)
 #   tag vX.Y.Z on a main commit -> :X.Y.Z, :X.Y and :latest (amd64 and arm64), after the owner approves
 #                                  the run in the "release" environment
 # Every pushed image gets a signed build provenance attestation, so anyone can check where it came from:
-#   gh attestation verify oci://ghcr.io/seertenedos/localatlasfordev:<tag> --repo seertenedos/LocalAtlasForDev
+#   gh attestation verify oci://ghcr.io/seertenedos/db-oversight:<tag> --owner seertenedos
+# The project was called LocalAtlasForDev up to 0.1.0. Each image is also pushed under that name, so compose files
+# that still use it get updates. The repository is checked by its id, which a rename does not change.
 on:
   workflow_run:
     workflows: ["ci"]
@@ -19,12 +21,13 @@ concurrency:
   group: release-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/localatlasfordev
+  IMAGE: ghcr.io/${{ github.repository_owner }}/db-oversight
+  FORMER_IMAGE: ghcr.io/${{ github.repository_owner }}/localatlasfordev
 jobs:
   edge:
     # Only a successful CI run for a push to main in this repository (never a fork or a pull request).
     if: >-
-      github.repository == 'seertenedos/LocalAtlasForDev' &&
+      github.repository_id == 1505064258 &&
       github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
@@ -51,7 +54,9 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.IMAGE }}
+          images: |
+            ${{ env.IMAGE }}
+            ${{ env.FORMER_IMAGE }}
           flavor: latest=false
           # metadata-action's type=sha and revision label read github.sha, which under workflow_run is the
           # current main head, not the commit CI tested. Set both from head_sha instead.
@@ -75,9 +80,14 @@ jobs:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.FORMER_IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
 
   release:
-    if: github.repository == 'seertenedos/LocalAtlasForDev' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.repository_id == 1505064258 && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # The run waits here until a required reviewer of the "release" environment approves it.
@@ -113,7 +123,9 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.IMAGE }}
+          images: |
+            ${{ env.IMAGE }}
+            ${{ env.FORMER_IMAGE }}
           flavor: latest=false
           tags: |
             type=semver,pattern={{version}}
@@ -131,5 +143,10 @@ jobs:
       - uses: actions/attest-build-provenance@v2
         with:
           subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.FORMER_IMAGE }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
