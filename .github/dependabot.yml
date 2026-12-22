@@ -17,14 +17,6 @@ updates:
       - dependency-name: "Microsoft.AspNetCore.*"
         update-types: ["version-update:semver-major"]
 
-  # @playwright/test must match the Playwright container in ci.yml, which reads its version from package.json.
-  - package-ecosystem: npm
-    directory: /tests/e2e
-    schedule: { interval: weekly, day: monday }
-    groups:
-      test-tools:
-        update-types: [minor, patch]
-
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }

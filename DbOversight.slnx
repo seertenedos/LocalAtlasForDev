@@ -6,6 +6,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/DbOversight.Core.Tests/DbOversight.Core.Tests.csproj" />
+    <Project Path="tests/DbOversight.E2E.Tests/DbOversight.E2E.Tests.csproj" />
     <Project Path="tests/DbOversight.Infrastructure.Tests/DbOversight.Infrastructure.Tests.csproj" />
     <Project Path="tests/DbOversight.Web.Tests/DbOversight.Web.Tests.csproj" />
   </Folder>

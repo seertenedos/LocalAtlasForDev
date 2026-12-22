@@ -124,14 +124,17 @@ deployments, so use the Search indexes page here (or `createSearchIndex` in mong
 ## Tests
 
 `dotnet test DbOversight.slnx` runs the unit tests. CI also runs adapter integration tests and the Playwright
-end-to-end suite in `tests/e2e` against the real compose stack. To run the end-to-end suite yourself:
+end-to-end suite in `tests/DbOversight.E2E.Tests` against the real compose stack. To run the end-to-end suite yourself:
 
 ```
 docker compose -f compose.yml -f compose.build.yml up -d --build
-cd tests/e2e && npm ci && npx playwright install chromium && npx playwright test
+dotnet test tests/DbOversight.E2E.Tests -e DB_OVERSIGHT_E2E=1
 ```
 
-The suite writes to the running stack: it creates and drops the `e2e_ui`, `e2e_queries` and `shop_demo` databases,
+The first run downloads the browser it needs. A failed test leaves a screenshot in the project's `test-results` folder;
+add `-e DB_OVERSIGHT_TRACE=1` to also record a trace you can step through.
+
+The suite writes to the running stack: it creates and drops the `e2e_ui`, `e2e_queries`, `e2e_tester` and `shop_demo` databases,
 turns on profiling there and clears the Slow queries history. Run it against a throwaway stack, not one you use.
 
 ## Setup checks
