@@ -24,14 +24,14 @@ include:
 See [examples/compose.yml](examples/compose.yml) for a complete file with a dependent service.
 The included services are `mongod` (MongoDB with Search, `mongodb/mongodb-atlas-local`), `app`
 (the oversight UI) and `net`, an idle container that holds the network the other two share. Ports, networks
-and aliases belong on `net` if you override them; `depends_on` still uses `mongod`. Relative paths inside the included file resolve against its own folder, so the
-`app` image builds from the submodule. Compose also supports including straight from git
+and aliases belong on `net` if you override them; `depends_on` still uses `mongod`. Relative paths inside the included file resolve against its own folder.
+The `app` image is pulled, not built. Compose also supports including straight from git
 (`path: https://github.com/seertenedos/LocalAtlasForDev.git`); we have not tested that form here.
 
 ## 3. Start and connect
 
 ```
-docker compose up -d --build
+docker compose up -d
 ```
 
 | What | Where |
@@ -54,6 +54,7 @@ before the first `up`: the user is created once, on an empty data volume.
 | `LOCALATLAS_ADMIN_PASSWORD` | `devpassword` | Root password. Dev only: ports are bound to loopback |
 | `LOCALATLAS_MONGO_PORT` | `27017` | Host port for MongoDB |
 | `LOCALATLAS_UI_PORT` | `5080` | Host port for the UI |
+| `LOCALATLAS_VERSION` | `latest` | App image: the newest release, one release such as `0.1.0`, or `edge` for the newest build of `main` (amd64 only) |
 | `MONGODB_VERSION` | `9.0.9` | atlas-local image tag |
 | `MONGOT_JAVA_OPTIONS` | `-Xms512m -Xmx512m` | Heap for the bundled Search engine |
 | `LOCALATLAS_CACHE_SIZE_MB` | `512` | WiredTiger cache the app applies at runtime (0 = mongod default) |

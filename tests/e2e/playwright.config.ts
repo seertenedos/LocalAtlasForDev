@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-// Runs against an already running stack: `docker compose up -d --build` from the repository root.
+// Runs against an already running stack: `docker compose -f compose.yml -f compose.build.yml up -d --build` from the repository root.
 // LOCALATLAS_BASE_URL points at the app (default http://127.0.0.1:5080).
 export default defineConfig({
   testDir: './tests',

@@ -85,6 +85,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     needs: test
+    env:
+      # Test this commit's app, not the published image that compose.yml names.
+      COMPOSE_FILE: compose.yml:compose.build.yml
     steps:
       - uses: actions/checkout@v4
       # mongot will not build indexes when the disk is about 85% full, and hosted runners

@@ -28,7 +28,7 @@ Collection scans:
 With this stack added to your repository as in [adopting.md](adopting.md):
 
 ```yaml
-      - run: docker compose up -d --build
+      - run: docker compose up -d
       - name: Wait for the stack
         run: timeout 300 sh -c 'until curl -fsS http://127.0.0.1:5080/healthz/setup; do sleep 3; done'
       - name: Start the query check
