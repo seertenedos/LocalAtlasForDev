@@ -19,6 +19,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Image scan report script
+        run: tests/scripts/image-scan-report.test.sh
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 11.0.x
@@ -106,6 +108,8 @@ jobs:
           # The bundled MongoDB Database Tools must ship with their licence.
           docker cp "$c:/opt/mongodb-tools/LICENSE.md" - >/dev/null
           docker cp "$c:/opt/mongodb-tools/THIRD-PARTY-NOTICES" - >/dev/null
+          # And the package records of the libraries copied for them, so scans see those too.
+          docker cp "$c:/var/lib/dpkg/status.d/libkrb5-3" - >/dev/null
           docker cp "$c:/app/wwwroot" - | tar -t | head -40 || true
           docker cp "$c:/app/DbOversight.Web.staticwebassets.endpoints.json" - | tar -tv || true
           docker rm "$c"
@@ -272,8 +276,10 @@ jobs:
       # and :27017 are the published ports.
       - name: End-to-end tests (Playwright)
         run: |
+          # The image and the npm package must be the same version, so the package sets both.
+          version=$(jq -er '.devDependencies["@playwright/test"]' tests/e2e/package.json)
           docker run --rm --network host --ipc host -v "$PWD/tests/e2e:/work" -w /work \
-            -e SCREENSHOTS=1 mcr.microsoft.com/playwright:v1.55.1-noble \
+            -e SCREENSHOTS=1 "mcr.microsoft.com/playwright:v$version-noble" \
             sh -c 'npm ci --no-audit --no-fund && npx playwright test --trace off'
       # When mongot dies the whole database container restarts. The page must stay up through it, and the stack
       # must recover by itself. Last, because it disturbs everything else.

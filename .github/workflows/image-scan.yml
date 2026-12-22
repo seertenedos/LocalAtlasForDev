@@ -1,0 +1,89 @@
+name: image-scan
+# Scans the published images every week and keeps one issue open while there is something to do: a fix is out for a
+# package in the image, MongoDB shipped new Database Tools, or main has fixes that no release has. Known findings
+# that nobody has fixed yet are only in the run's log. The issue closes itself when it is dealt with.
+on:
+  schedule:
+    - cron: "23 20 * * 1"
+  workflow_dispatch:
+  # Tries changes to the scan itself, without touching the issue.
+  pull_request:
+    paths:
+      - .github/workflows/image-scan.yml
+      - .github/trivy/**
+      - scripts/image-scan-report.sh
+permissions:
+  contents: read
+concurrency:
+  group: image-scan-${{ github.ref }}
+env:
+  IMAGE: ghcr.io/seertenedos/db-oversight
+jobs:
+  scan:
+    if: github.repository_id == 1505064258
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # The scanner is a third-party program: it gets no token and no Docker socket, only a folder for its results.
+      - name: Scan :latest and :edge
+        run: |
+          trivy=$(awk '/^FROM / { print $2 }' .github/trivy/Dockerfile)
+          mkdir out
+          for tag in latest edge; do
+            docker run --rm -v "$PWD/out:/out" -v trivy-cache:/root/.cache "$trivy" image --quiet --scanners vuln \
+              --list-all-pkgs --format json --output "/out/$tag.json" "$IMAGE:$tag"
+            echo "--- $tag: everything found, with or without a fix"
+            jq -r '.Results[]? | .Target as $t | .Vulnerabilities[]?
+              | [.Severity, .VulnerabilityID, .PkgName, .InstalledVersion, .FixedVersion // "no fix", $t] | @tsv' "out/$tag.json" | sort
+          done
+      - name: Write the report
+        run: |
+          current=$(sed -n 's/^ARG MONGODB_TOOLS_VERSION=//p' Dockerfile)
+          newest=$(curl -fsSL --retry 3 https://downloads.mongodb.org/tools/db/release.json \
+            | jq -r '[.versions[] | select(any(.downloads[]; .name == "ubuntu2604")) | .version][0]')
+          echo "MongoDB tools: $current in the Dockerfile, $newest is the newest"
+          scripts/image-scan-report.sh out/latest.json out/edge.json "$current" "$newest" > report.md
+          { echo "## Image scan"; [ -s report.md ] && cat report.md || echo "Nothing to do."; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-scan
+          path: |
+            report.md
+            out
+          retention-days: 30
+
+  # Apart from the scan, so that the scanner never runs in a job that can write to the repository.
+  issue:
+    needs: scan
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: "Image scan: security fixes are available"
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-scan
+      - name: Open, update or close the issue
+        run: |
+          number=$(gh issue list --state open --author "app/github-actions" --limit 100 --json number,title \
+            --jq '[.[] | select(.title == env.TITLE) | .number][0] // empty')
+          if [ ! -s report.md ]; then
+            [ -z "$number" ] || gh issue close "$number" --comment "The latest scan found nothing left to do."
+            exit 0
+          fi
+          { cat report.md; echo; echo "_Written by the weekly image-scan workflow, which closes this when it is done._"; } > body.md
+          if [ -z "$number" ]; then
+            gh issue create --title "$TITLE" --body-file body.md
+          elif [ "$(gh issue view "$number" --json body --jq .body | tr -d '\r')" != "$(cat body.md)" ]; then
+            gh issue edit "$number" --body-file body.md
+            # An edit notifies nobody, a comment does.
+            gh issue comment "$number" --body "The list above changed in this week's scan."
+          fi
