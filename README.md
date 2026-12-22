@@ -159,7 +159,7 @@ Adding this stack to another project: [docs/adopting.md](docs/adopting.md). Star
 ## Trademarks
 
 MongoDB, MongoDB Atlas, Atlas Search and MongoDB Compass are trademarks or registered trademarks of MongoDB, Inc. This
-project uses those names only to say which software it works with. It has no connection with MongoDB, Inc., which does
+project uses those names to say which software it works with. It has no connection with MongoDB, Inc., which does
 not provide, review or support it. The MongoDB server and search engine it runs come from MongoDB's own image and are
 covered by MongoDB's licence terms, not by this project.
 
