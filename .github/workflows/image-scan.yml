@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # The scanner is a third-party program: it gets no token and no Docker socket, only a folder for its results.
@@ -47,7 +47,7 @@ jobs:
           echo "MongoDB tools: $current in the Dockerfile, $newest is the newest"
           scripts/image-scan-report.sh out/latest.json out/edge.json "$current" "$newest" > report.md
           { echo "## Image scan"; [ -s report.md ] && cat report.md || echo "Nothing to do."; } | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: image-scan
           path: |
@@ -68,7 +68,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TITLE: "Image scan: security fixes are available"
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: image-scan
       - name: Open, update or close the issue

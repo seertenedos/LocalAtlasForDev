@@ -18,10 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Image scan report script
         run: tests/scripts/image-scan-report.test.sh
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
       - run: dotnet build DbOversight.slnx -c Release
@@ -32,7 +32,7 @@ jobs:
         run: |
           dotnet test tests/DbOversight.Core.Tests -c Release --no-build -s coverage.runsettings --results-directory TestResults
           scripts/check-coverage.sh "$(find TestResults -name coverage.cobertura.xml)" "$CORE_COVERAGE_MIN"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: test-results
@@ -45,13 +45,13 @@ jobs:
     timeout-minutes: 25
     needs: test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Free disk before installing .NET: mongot will not build indexes when the disk is about 85% full.
       - name: Free runner disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
       - name: Integration tests
@@ -91,7 +91,7 @@ jobs:
       # Test this commit's app, not the published image that compose.yml names.
       COMPOSE_FILE: compose.yml:compose.build.yml
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # mongot will not build indexes when the disk is about 85% full, and hosted runners
       # start near that. See spike/README.md.
       - name: Free runner disk space
@@ -191,7 +191,7 @@ jobs:
       - name: Search indexes page renders
         run: curl -fsS http://127.0.0.1:5080/search-indexes | grep -q "Search indexes"
       # The runner's own dotnet was removed above to free disk, so install the SDK elsewhere.
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         env:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
@@ -294,13 +294,13 @@ jobs:
             sleep 1
           done
           echo "search did not come back (restarts: $before -> $after)"; exit 1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screenshots
           path: tests/e2e/screenshots
           retention-days: 14
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: playwright-report
