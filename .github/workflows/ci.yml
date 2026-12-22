@@ -280,12 +280,16 @@ jobs:
       - name: End-to-end tests (Playwright)
         env:
           DB_OVERSIGHT_E2E: "1"
-        run: dotnet test tests/DbOversight.E2E.Tests -c Release --no-build --logger "console;verbosity=normal"
+        # A skipped test counts as a failure, so this can't pass without having tested anything.
+        run: >-
+          dotnet test tests/DbOversight.E2E.Tests -c Release --no-build --filter Category!=Screenshots
+          --logger "console;verbosity=normal" -- xUnit.FailSkips=true
       - name: Screenshots of every page
+        if: ${{ !cancelled() }}
         env:
           DB_OVERSIGHT_E2E: "1"
           DB_OVERSIGHT_SCREENSHOTS: "1"
-        run: dotnet test tests/DbOversight.E2E.Tests -c Release --no-build --filter Category=Screenshots
+        run: dotnet test tests/DbOversight.E2E.Tests -c Release --no-build --filter Category=Screenshots -- xUnit.FailSkips=true
       # When mongot dies the whole database container restarts. The page must stay up through it, and the stack
       # must recover by itself. Last, because it disturbs everything else.
       - name: The page survives a search engine crash
@@ -304,6 +308,7 @@ jobs:
         with:
           name: screenshots
           path: tests/DbOversight.E2E.Tests/screenshots
+          if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v7
         if: always()

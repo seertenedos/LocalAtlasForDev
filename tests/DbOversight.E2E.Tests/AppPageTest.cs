@@ -30,11 +30,17 @@ public abstract class AppPageTest : PageTest
 
     public override async ValueTask DisposeAsync()
     {
-        if (!TestOk())
+        try
         {
-            await SaveFailureAsync();
+            if (!TestOk())
+            {
+                await SaveFailureAsync();
+            }
         }
-        await base.DisposeAsync();
+        finally
+        {
+            await base.DisposeAsync();
+        }
         GC.SuppressFinalize(this);
     }
 
@@ -49,7 +55,7 @@ public abstract class AppPageTest : PageTest
                 await Context.Tracing.StopAsync(new() { Path = file + ".zip" });
             }
         }
-        catch (PlaywrightException e)
+        catch (Exception e) when (e is PlaywrightException or TimeoutException)
         {
             // The test's own failure matters more than a missing screenshot of it.
             TestContext.Current.TestOutputHelper?.WriteLine($"No failure details saved: {e.Message}");

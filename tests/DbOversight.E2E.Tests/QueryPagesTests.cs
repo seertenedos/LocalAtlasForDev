@@ -113,16 +113,24 @@ public class QueryPagesTests : AppPageTest, IClassFixture<ProfiledDatabase>
         await Expect(query).ToHaveCountAsync(0);
     }
 
-    [E2EFact]
+    [E2EFact(Timeout = 75_000)]
     public async Task Clearing_the_slow_query_log_empties_it()
     {
+        // A query of its own, so there is something to clear whichever test runs first.
+        var name = $"cleared_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+        await Collection(name).InsertOneAsync(new BsonDocument("customerId", 7));
+        await Collection(name).Find(CustomerSeven).ToListAsync();
+
         await Page.GotoAsync("/slow-queries");
+        var query = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = $"{ProfiledDatabase.Name}.{name}" }).First;
+        await Expect(query).ToBeVisibleAsync(new() { Timeout = 40_000 });
         // The page is readable before it is connected, and a click in that moment is lost, so click until it takes.
         await Expect(async () =>
         {
             await Page.GetByRole(AriaRole.Button, new() { Name = "Clear and start again" }).ClickAsync();
             await Expect(Page.GetByText("No queries have been profiled yet").First).ToBeVisibleAsync(new() { Timeout = 1000 });
         }).ToPassAsync(new() { Timeout = 15_000 });
+        await Expect(query).ToHaveCountAsync(0);
     }
 
     private static async Task<string> WinningPlanAsync(string collection)

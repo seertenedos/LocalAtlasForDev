@@ -44,13 +44,19 @@ public class OverviewTests : AppPageTest
         await Expect(Page.Locator("#resources tr[data-row='cache'] td").Nth(1)).ToContainTextAsync(" of ");
     }
 
-    [E2EFact]
+    [E2EFact(Timeout = 90_000)]
     public async Task Charts_show_values_under_the_pointer_and_for_the_arrow_keys_and_change_range()
     {
         await Page.GotoAsync("/");
         var chart = Page.Locator("figure[data-series='mongod:connections'] svg");
-        await chart.HoverAsync(new() { Timeout = 40_000 });
-        await Expect(Page.Locator(".chart-tip")).ToHaveTextAsync(new Regex(@"^\d\d:\d\d:\d\d\d+$"));
+        await Expect(chart).ToBeVisibleAsync(new() { Timeout = 40_000 });
+        // The values hide when the page scrolls or the chart moves from under the pointer, which can happen while it loads.
+        await Expect(async () =>
+        {
+            await Page.Mouse.MoveAsync(0, 0);
+            await chart.HoverAsync(new() { Timeout = 2000 });
+            await Expect(Page.Locator(".chart-tip")).ToHaveTextAsync(new Regex(@"^\d\d:\d\d:\d\d\d+$"), new() { Timeout = 1000 });
+        }).ToPassAsync(new() { Timeout = 15_000 });
         await Page.Mouse.MoveAsync(0, 0);
         await Expect(Page.Locator(".chart-tip")).ToHaveCountAsync(0);
 
