@@ -23,7 +23,7 @@ include:
 
 See [examples/compose.yml](examples/compose.yml) for a complete file with a dependent service.
 The included services are `mongod` (MongoDB with Search, `mongodb/mongodb-atlas-local`), `app`
-(the oversight UI) and `net`, an idle container that holds the network the other two share. Ports, networks
+(the oversight UI) and `net`, a tiny idle container (Kubernetes' 0.3 MB `pause` image) that holds the network the other two share. Ports, networks
 and aliases belong on `net` if you override them; `depends_on` still uses `mongod`. Relative paths inside the included file resolve against its own folder.
 The `app` image is pulled, not built. Compose also supports including straight from git
 (`path: https://github.com/seertenedos/db-oversight.git`); we have not tested that form here.
