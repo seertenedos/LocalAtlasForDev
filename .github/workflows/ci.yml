@@ -273,7 +273,7 @@ jobs:
       - name: End-to-end tests (Playwright)
         run: |
           docker run --rm --network host --ipc host -v "$PWD/tests/e2e:/work" -w /work \
-            -e SCREENSHOTS=1 mcr.microsoft.com/playwright:v1.55.0-noble \
+            -e SCREENSHOTS=1 mcr.microsoft.com/playwright:v1.55.1-noble \
             sh -c 'npm ci --no-audit --no-fund && npx playwright test --trace off'
       # When mongot dies the whole database container restarts. The page must stay up through it, and the stack
       # must recover by itself. Last, because it disturbs everything else.
