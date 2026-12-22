@@ -48,13 +48,15 @@ Click one to see it full size.
 
 ## Quick start
 
-You need Docker (Compose v2) with about 2 GB of free memory. Nothing else.
+You need Docker (Compose v2) with about 2 GB of free memory. There is nothing to clone or build: download the
+compose file into an empty folder and start it, which pulls the prebuilt images.
 
 ```
-git clone https://github.com/seertenedos/LocalAtlasForDev.git
-cd LocalAtlasForDev
-docker compose up -d --build
+curl -fsSLO https://raw.githubusercontent.com/seertenedos/LocalAtlasForDev/main/compose.yml
+docker compose up -d
 ```
+
+In Windows PowerShell, type `curl.exe` instead of `curl`.
 
 Then open <http://127.0.0.1:5080>. The first start takes a minute or two while MongoDB initialises and
 mongot starts; the **Setup** page shows each step turning green. When it says "Everything is set up" you have
@@ -66,31 +68,22 @@ Connect your application or Compass with:
 mongodb://admin:devpassword@127.0.0.1:27017/?authSource=admin&directConnection=true
 ```
 
-Default credentials are `admin` / `devpassword`. To change them, the ports, the pinned version or the
-memory caps, copy `.env.example` to `.env` and edit it before the first `up` (the users are created once,
-when the data volume is new). Both ports are bound to loopback only. This is a development tool: do not
+Default credentials are `admin` / `devpassword`. To change them, the ports, the versions or the memory caps, put
+the settings you want from [.env.example](.env.example) in a file named `.env` next to `compose.yml` before the
+first `up` (the users are created once, when the data volume is new). Both ports are bound to loopback only. This is a development tool: do not
 expose it.
 
 Stop with `docker compose down`; add `-v` to delete the data and start over.
 
-### Skip the build: published image
+### Versions
 
-Once CI passes on `main`, `ghcr.io/seertenedos/localatlasfordev:edge` is published. Release tags (`vX.Y.Z`)
-publish `:X.Y.Z` and `:latest` (amd64 and arm64) after the maintainer approves the release. Only this
-repository's workflows can publish, and every image carries a signed build provenance attestation you can
-check with `gh attestation verify oci://ghcr.io/seertenedos/localatlasfordev:edge --repo seertenedos/LocalAtlasForDev`.
-Until the first release tag exists, use `:edge`. To pull
-instead of building (needs Compose 2.24 or newer), put this in a `compose.override.yml` next to `compose.yml`:
+The app runs from the newest release, on both Intel/AMD and ARM machines. Docker keeps using the copy it has until
+you run `docker compose pull` and `docker compose up -d` to update it. To stay on one
+[release](https://github.com/seertenedos/LocalAtlasForDev/releases), set `LOCALATLAS_VERSION` in `.env` to its
+number without the `v`, such as `0.1.0`. Set it to `edge` for the newest build of `main` (Intel/AMD only).
 
-```yaml
-services:
-  app:
-    image: ghcr.io/seertenedos/localatlasfordev:edge
-    pull_policy: always
-    build: !reset null
-```
-
-New GitHub packages are private until the owner makes them public; if the pull is denied, run `docker login ghcr.io` with a token that can read packages.
+Only this repository's workflows can publish the image, and each one carries a signed build provenance
+attestation: `gh attestation verify oci://ghcr.io/seertenedos/localatlasfordev:latest --repo seertenedos/LocalAtlasForDev`.
 
 ## What is in the UI
 
@@ -125,7 +118,7 @@ deployments, so use the Search indexes page here (or `createSearchIndex` in mong
 end-to-end suite in `tests/e2e` against the real compose stack. To run the end-to-end suite yourself:
 
 ```
-docker compose up -d --build
+docker compose -f compose.yml -f compose.build.yml up -d --build
 cd tests/e2e && npm ci && npx playwright install chromium && npx playwright test
 ```
 
@@ -142,6 +135,9 @@ profiling on for new databases within 30 seconds. Failed steps show the server's
 every 10 seconds. `GET /healthz/setup` returns 200 once everything has passed.
 
 ## Development
+
+To run the app from your checkout instead of the published image, clone the repository and run
+`docker compose -f compose.yml -f compose.build.yml up -d --build`.
 
 .NET 11 SDK. `dotnet test LocalAtlas.slnx` runs all unit tests. Adapter integration tests start the
 atlas-local image with Testcontainers and run only with Docker and `LOCALATLAS_INTEGRATION=1`. Coverage of `LocalAtlas.Core` is gated in CI

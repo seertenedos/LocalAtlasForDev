@@ -43,8 +43,10 @@ by name instead. Change credentials only with a full reset: the root user is cre
 
 1. Take a backup first if the data matters: **Back up now** on the Backups page saves the data and the search
    index definitions. See [backups.md](backups.md).
-2. Update the checkout: run `git pull` inside the LocalAtlasForDev folder, or `git submodule update --remote` and commit the new pointer.
-3. `docker compose up -d --build`. The app image is rebuilt; mongod is recreated only when its image or configuration changed.
+2. Get the new `compose.yml`: download it again as in the README's quick start. With a checkout, run `git pull`
+   inside the LocalAtlasForDev folder, or `git submodule update --remote` and commit the new pointer.
+3. `docker compose pull`, then `docker compose up -d`. If your `.env` sets `LOCALATLAS_VERSION` to one release,
+   change it first. mongod is recreated only when its image or configuration changed.
 
 ### Changing the MongoDB version
 

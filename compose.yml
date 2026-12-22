@@ -48,7 +48,8 @@ services:
       - mongot:/data/mongot
 
   app:
-    build: .
+    # The published image, so nothing is built. To run your own changes, add compose.build.yml.
+    image: ghcr.io/seertenedos/localatlasfordev:${LOCALATLAS_VERSION:-latest}
     network_mode: "service:net"
     depends_on:
       mongod:
