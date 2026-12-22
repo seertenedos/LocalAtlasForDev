@@ -1,7 +1,7 @@
 # Reset and upgrade
 
 All state lives in named volumes: `db` (data), `configdb` (replica set config), `mongot`
-(search index data) and `backups` (the Backups page, unless `LOCALATLAS_BACKUP_PATH` points elsewhere). With the include approach their names are prefixed with your compose project
+(search index data) and `backups` (the Backups page, unless `DB_OVERSIGHT_BACKUP_PATH` points elsewhere). With the include approach their names are prefixed with your compose project
 name (`<project>_db`, and so on); `docker volume ls` shows them.
 
 ## Restart (keeps data)
@@ -44,9 +44,20 @@ by name instead. Change credentials only with a full reset: the root user is cre
 1. Take a backup first if the data matters: **Back up now** on the Backups page saves the data and the search
    index definitions. See [backups.md](backups.md).
 2. Get the new `compose.yml`: download it again as in the README's quick start. With a checkout, run `git pull`
-   inside the LocalAtlasForDev folder, or `git submodule update --remote` and commit the new pointer.
-3. `docker compose pull`, then `docker compose up -d`. If your `.env` sets `LOCALATLAS_VERSION` to one release,
+   inside the DB Oversight folder, or `git submodule update --remote` and commit the new pointer.
+3. `docker compose pull`, then `docker compose up -d`. If your `.env` sets `DB_OVERSIGHT_VERSION` to one release,
    change it first. mongod is recreated only when its image or configuration changed.
+
+### Upgrading from LocalAtlasForDev
+
+DB Oversight is the new name of LocalAtlasForDev. Your data, search indexes and backups carry over, and the old
+names of settings still work:
+
+| Old name | New name |
+| --- | --- |
+| `LOCALATLAS_*` in `.env` | `DB_OVERSIGHT_*`, which need the new `compose.yml`. If both are set, the new name wins |
+| `LocalAtlas__*` environment variables on the app | `DbOversight__*`. If both are set, the old name wins, and the app logs a warning |
+| `X-LocalAtlas` request header | `X-DbOversight` |
 
 ### Changing the MongoDB version
 

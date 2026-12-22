@@ -3,9 +3,9 @@
 // Later runs: authenticates and verifies. Exits 0 only when the node is a writable primary
 // and both users exist.
 const env = process.env;
-const adminUser = env.LOCALATLAS_ADMIN_USER;
-const adminPwd = env.LOCALATLAS_ADMIN_PASSWORD;
-const mongotPwd = env.LOCALATLAS_MONGOT_PASSWORD;
+const adminUser = env.DB_OVERSIGHT_ADMIN_USER;
+const adminPwd = env.DB_OVERSIGHT_ADMIN_PASSWORD;
+const mongotPwd = env.DB_OVERSIGHT_MONGOT_PASSWORD;
 const admin = db.getSiblingDB("admin");
 
 let authed = false;

@@ -1,13 +1,18 @@
-# LocalAtlasForDev
+# DB Oversight
 
-An independent, unofficial tool for developing against MongoDB® with Search on your own machine, before you deploy to
+**For MongoDB and Search.** Monitor and manage a local MongoDB® with Search.
+
+An independent, unofficial tool for developing against MongoDB with Search on your own machine, before you deploy to
 MongoDB Atlas or another environment. Compose brings up MongoDB and mongot, using MongoDB's own
-`mongodb/mongodb-atlas-local` image, and the LocalAtlas app, which manages search indexes and shows health, slow
+`mongodb/mongodb-atlas-local` image, and the DB Oversight app, which manages search indexes and shows health, slow
 queries, index advice, and backup and restore that keeps search index definitions.
 
 > [!IMPORTANT]
 > **This project is not a MongoDB product.** It is independent work, not affiliated with, endorsed by or sponsored by
 > MongoDB, Inc., and it is not part of MongoDB Atlas. See [Trademarks](#trademarks).
+
+This project was called LocalAtlasForDev up to version 0.1.0. If you used it under that name, see
+[Upgrading from LocalAtlasForDev](docs/reset-and-upgrade.md#upgrading-from-localatlasfordev).
 
 <a href="docs/images/overview.png"><img src="docs/images/overview.png" alt="Overview page: database, search and disk are healthy, and one problem is listed under Why is it slow: a query scans shop.orders without an index"></a>
 
@@ -83,7 +88,7 @@ Stop with `docker compose down`; add `-v` to delete the data and start over.
 
 The app runs from the newest release, on both Intel/AMD and ARM machines. Docker keeps using the copy it has until
 you run `docker compose pull` and `docker compose up -d` to update it. To stay on one
-[release](https://github.com/seertenedos/LocalAtlasForDev/releases), set `LOCALATLAS_VERSION` in `.env` to its
+[release](https://github.com/seertenedos/LocalAtlasForDev/releases), set `DB_OVERSIGHT_VERSION` in `.env` to its
 number without the `v`, such as `0.1.0`. Set it to `edge` for the newest build of `main` (Intel/AMD only).
 
 Only this repository's workflows can publish the image, and each one carries a signed build provenance
@@ -118,7 +123,7 @@ deployments, so use the Search indexes page here (or `createSearchIndex` in mong
 
 ## Tests
 
-`dotnet test LocalAtlas.slnx` runs the unit tests. CI also runs adapter integration tests and the Playwright
+`dotnet test DbOversight.slnx` runs the unit tests. CI also runs adapter integration tests and the Playwright
 end-to-end suite in `tests/e2e` against the real compose stack. To run the end-to-end suite yourself:
 
 ```
@@ -143,15 +148,15 @@ every 10 seconds. `GET /healthz/setup` returns 200 once everything has passed.
 To run the app from your checkout instead of the published image, clone the repository and run
 `docker compose -f compose.yml -f compose.build.yml up -d --build`.
 
-.NET 11 SDK. `dotnet test LocalAtlas.slnx` runs all unit tests. Adapter integration tests start the
-atlas-local image with Testcontainers and run only with Docker and `LOCALATLAS_INTEGRATION=1`. Coverage of `LocalAtlas.Core` is gated in CI
+.NET 11 SDK. `dotnet test DbOversight.slnx` runs all unit tests. Adapter integration tests start the
+atlas-local image with Testcontainers and run only with Docker and `DB_OVERSIGHT_INTEGRATION=1`. Coverage of `DbOversight.Core` is gated in CI
 (`scripts/check-coverage.sh`).
 
 | Project | Role |
 | --- | --- |
-| `LocalAtlas.Core` | Pure logic and the port interfaces (`Ports/`) |
-| `LocalAtlas.Infrastructure` | Adapters over HTTP and MongoDB.Driver |
-| `LocalAtlas.Web` | Blazor Server UI |
+| `DbOversight.Core` | Pure logic and the port interfaces (`Ports/`) |
+| `DbOversight.Infrastructure` | Adapters over HTTP and MongoDB.Driver |
+| `DbOversight.Web` | Blazor Server UI |
 
 Adding this stack to another project: [docs/adopting.md](docs/adopting.md). Starting over and upgrading:
 [docs/reset-and-upgrade.md](docs/reset-and-upgrade.md). Backups: [docs/backups.md](docs/backups.md). The compose layout was chosen in `spike/`; see `spike/README.md`.

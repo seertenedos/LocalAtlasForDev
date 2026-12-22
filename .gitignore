@@ -266,7 +266,7 @@ Generated_Code/
 # because we have git ;-)
 _UpgradeReport_Files/
 # (Visual Studio template line "Backup*/" removed: it hid the Backups source folders.)
-# Backups the app writes when LOCALATLAS_BACKUP_PATH=./backups.
+# Backups the app writes when DB_OVERSIGHT_BACKUP_PATH=./backups.
 /backups/
 UpgradeLog*.XML
 UpgradeLog*.htm

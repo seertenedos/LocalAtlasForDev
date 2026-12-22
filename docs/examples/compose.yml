@@ -1,7 +1,7 @@
-# Example: a project that uses LocalAtlasForDev as its database and search stack.
+# Example: a project that uses DB Oversight as its database and search stack.
 # Copy the include block into your own compose file and fix the path.
 include:
-  - path: ../../compose.yml          # e.g. ./tools/LocalAtlasForDev/compose.yml in your repo
+  - path: ../../compose.yml          # e.g. ./tools/db-oversight/compose.yml in your repo
 
 services:
   my-service:
@@ -14,4 +14,4 @@ services:
     environment:
       # From a container on the default network, mongod is reachable by service name.
       # Connect as a replica set member of "mongod"; directConnection avoids host-name discovery problems.
-      MONGODB_URI: mongodb://${LOCALATLAS_ADMIN_USER:-admin}:${LOCALATLAS_ADMIN_PASSWORD:-devpassword}@mongod:27017/?authSource=admin&directConnection=true
+      MONGODB_URI: mongodb://${DB_OVERSIGHT_ADMIN_USER:-${LOCALATLAS_ADMIN_USER:-admin}}:${DB_OVERSIGHT_ADMIN_PASSWORD:-${LOCALATLAS_ADMIN_PASSWORD:-devpassword}}@mongod:27017/?authSource=admin&directConnection=true

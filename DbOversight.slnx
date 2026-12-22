@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DbOversight.Core/DbOversight.Core.csproj" />
+    <Project Path="src/DbOversight.Infrastructure/DbOversight.Infrastructure.csproj" />
+    <Project Path="src/DbOversight.Web/DbOversight.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DbOversight.Core.Tests/DbOversight.Core.Tests.csproj" />
+    <Project Path="tests/DbOversight.Infrastructure.Tests/DbOversight.Infrastructure.Tests.csproj" />
+    <Project Path="tests/DbOversight.Web.Tests/DbOversight.Web.Tests.csproj" />
+  </Folder>
+</Solution>

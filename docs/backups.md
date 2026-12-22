@@ -6,7 +6,7 @@ The **Backups** page takes and restores backups of the local database, including
 
 - Every user database, written by `mongodump` (one run per database, gzipped). `admin`, `config`, `local`,
   databases whose names start with `__` (mongot's `__mdb_internal_search`) and the setup check's
-  `localatlas_setup` are skipped, so users and passwords are never in a backup.
+  `db_oversight_setup` are skipped, so users and passwords are never in a backup.
 - The definition of every search index on those databases. `mongodump` does not carry search indexes, so the
   app saves them in `backup.json` beside the dump.
 
@@ -35,9 +35,9 @@ dev database that is quiet while you back it up, this does not matter.
 
 By default in the `backups` named volume, mounted at `/backups` in the app container.
 `docker compose down -v` **deletes that volume** along with the data. To keep backups outside Docker, set
-`LOCALATLAS_BACKUP_PATH` in `.env` to a host folder, for example `LOCALATLAS_BACKUP_PATH=./backups`. A
+`DB_OVERSIGHT_BACKUP_PATH` in `.env` to a host folder, for example `DB_OVERSIGHT_BACKUP_PATH=./backups`. A
 relative path is relative to the compose file that declares the service (with `include`, the
-LocalAtlasForDev folder). On Linux the folder must be writable by uid 1654, the app's user:
+DB Oversight folder). On Linux the folder must be writable by uid 1654, the app's user:
 `mkdir -p backups && sudo chown 1654 backups`.
 
 **Download** gives a backup as a zip. **Upload…** adds such a zip back to the list (from this machine or a

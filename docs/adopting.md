@@ -1,6 +1,6 @@
-# Adding LocalAtlasForDev to your project
+# Adding DB Oversight to your project
 
-LocalAtlasForDev is a compose file. Your project pulls it in with the compose `include` directive,
+DB Oversight is a compose file. Your project pulls it in with the compose `include` directive,
 so you get MongoDB 9 with Search plus the oversight app without copying any service definitions.
 Needs Docker Compose 2.20 or newer.
 
@@ -9,7 +9,7 @@ Needs Docker Compose 2.20 or newer.
 Check this repository out next to (or inside) your project, for example as a git submodule:
 
 ```
-git submodule add https://github.com/seertenedos/LocalAtlasForDev.git tools/LocalAtlasForDev
+git submodule add https://github.com/seertenedos/LocalAtlasForDev.git tools/db-oversight
 ```
 
 ## 2. Include it
@@ -18,7 +18,7 @@ In your project's `compose.yml`:
 
 ```yaml
 include:
-  - path: ./tools/LocalAtlasForDev/compose.yml
+  - path: ./tools/db-oversight/compose.yml
 ```
 
 See [examples/compose.yml](examples/compose.yml) for a complete file with a dependent service.
@@ -50,17 +50,17 @@ before the first `up`: the user is created once, on an empty data volume.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `LOCALATLAS_ADMIN_USER` | `admin` | Root user |
-| `LOCALATLAS_ADMIN_PASSWORD` | `devpassword` | Root password. Dev only: ports are bound to loopback |
-| `LOCALATLAS_MONGO_PORT` | `27017` | Host port for MongoDB |
-| `LOCALATLAS_UI_PORT` | `5080` | Host port for the UI |
-| `LOCALATLAS_VERSION` | `latest` | App image: the newest release, one release such as `0.1.0`, or `edge` for the newest build of `main` (amd64 only) |
+| `DB_OVERSIGHT_ADMIN_USER` | `admin` | Root user |
+| `DB_OVERSIGHT_ADMIN_PASSWORD` | `devpassword` | Root password. Dev only: ports are bound to loopback |
+| `DB_OVERSIGHT_MONGO_PORT` | `27017` | Host port for MongoDB |
+| `DB_OVERSIGHT_UI_PORT` | `5080` | Host port for the UI |
+| `DB_OVERSIGHT_VERSION` | `latest` | App image: the newest release, one release such as `0.1.0`, or `edge` for the newest build of `main` (amd64 only) |
 | `MONGODB_VERSION` | `9.0.9` | atlas-local image tag |
 | `MONGOT_JAVA_OPTIONS` | `-Xms512m -Xmx512m` | Heap for the bundled Search engine |
-| `LOCALATLAS_CACHE_SIZE_MB` | `512` | WiredTiger cache the app applies at runtime (0 = mongod default) |
-| `LOCALATLAS_PROFILE_SIZE_MB` | `16` | Profiler buffer (`system.profile`) per database |
+| `DB_OVERSIGHT_CACHE_SIZE_MB` | `512` | WiredTiger cache the app applies at runtime (0 = mongod default) |
+| `DB_OVERSIGHT_PROFILE_SIZE_MB` | `16` | Profiler buffer (`system.profile`) per database |
 
-If you already run something on 27017, set `LOCALATLAS_MONGO_PORT` rather than editing the compose file.
+If you already run something on 27017, set `DB_OVERSIGHT_MONGO_PORT` rather than editing the compose file.
 
 ## Catch missing indexes in CI
 

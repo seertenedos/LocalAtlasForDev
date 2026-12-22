@@ -1,12 +1,12 @@
 # Spike layout B: separate MongoDB Community Server and Community Search (mongot) containers,
 # with keyfile + username/password authentication.
-name: localatlas-b
+name: db-oversight-b
 services:
   init:
     image: mongodb/mongodb-community-server:${MONGODB_VERSION:-9.0.9}-ubi9
     user: "0:0"
     environment:
-      MONGOT_PASSWORD: ${LOCALATLAS_MONGOT_PASSWORD:-mongotdevpassword}
+      MONGOT_PASSWORD: ${DB_OVERSIGHT_MONGOT_PASSWORD:-mongotdevpassword}
     entrypoint: ["bash", "-ec"]
     command:
       - |
@@ -29,9 +29,9 @@ services:
       init:
         condition: service_completed_successfully
     environment:
-      LOCALATLAS_ADMIN_USER: ${LOCALATLAS_ADMIN_USER:-admin}
-      LOCALATLAS_ADMIN_PASSWORD: ${LOCALATLAS_ADMIN_PASSWORD:-devpassword}
-      LOCALATLAS_MONGOT_PASSWORD: ${LOCALATLAS_MONGOT_PASSWORD:-mongotdevpassword}
+      DB_OVERSIGHT_ADMIN_USER: ${DB_OVERSIGHT_ADMIN_USER:-admin}
+      DB_OVERSIGHT_ADMIN_PASSWORD: ${DB_OVERSIGHT_ADMIN_PASSWORD:-devpassword}
+      DB_OVERSIGHT_MONGOT_PASSWORD: ${DB_OVERSIGHT_MONGOT_PASSWORD:-mongotdevpassword}
     command:
       - mongod
       - --replSet=rs0

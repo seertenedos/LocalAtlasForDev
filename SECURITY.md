@@ -1,6 +1,6 @@
 # Security
 
-LocalAtlasForDev is a development tool. Bind it to loopback (the default) and do not expose it to a network.
+DB Oversight is a development tool. Bind it to loopback (the default) and do not expose it to a network.
 
 ## Reporting a vulnerability
 

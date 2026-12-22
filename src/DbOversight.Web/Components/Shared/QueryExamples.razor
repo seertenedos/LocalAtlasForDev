@@ -1,0 +1,25 @@
+@using DbOversight.Core.Queries
+@using DbOversight.Web.Queries
+
+@* The most wasteful recorded runs of one query shape, with their real values. *@
+<div class="examples">
+    <div class="muted">
+        Seen <LocalTime Value="Query.FirstSeen" /> to <LocalTime Value="Query.LastSeen" />.
+        @if (Query.PlanSummaries.Count > 0)
+        {
+            <span>Plan: @string.Join(" | ", Query.PlanSummaries)</span>
+        }
+    </div>
+    @foreach (var example in Query.Examples)
+    {
+        <pre>@example.CommandJson</pre>
+        <div class="muted">
+            examined @Display.Number(example.DocsExamined) docs and @Display.Number(example.KeysExamined) keys,
+            returned @Display.Number(example.Returned), @Display.Millis(example.Millis) ms
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public QueryShapeStats Query { get; set; } = default!;
+}

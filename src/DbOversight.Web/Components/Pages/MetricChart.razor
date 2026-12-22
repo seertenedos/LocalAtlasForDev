@@ -1,0 +1,96 @@
+@using System.Globalization
+@using DbOversight.Core.Metrics
+@using DbOversight.Core.Ports
+@inject IMetricHistory History
+@inject TimeProvider Clock
+
+@* One time chart. wwwroot/chart.js reads the data attributes to show values under the pointer or the arrow keys. *@
+<figure class="metric-chart" data-series="@Lines[0].Series">
+    <figcaption>
+        <span>@Title</span>
+        <strong data-chart-latest>@Latest</strong>
+    </figcaption>
+    @if (_layout is not { IsEmpty: false } chart)
+    {
+        <p class="metric-chart-empty">@(_hasOlder ? "No readings in this time." : "Collecting data...")</p>
+    }
+    else
+    {
+        <div class="chart-body">
+            <div class="chart-scale" aria-hidden="true">
+                <span>@Text(chart.Max)</span><span>@Text(chart.Max / 2)</span><span>@Text(0)</span>
+            </div>
+            <svg viewBox="0 0 @W @H" preserveAspectRatio="none" role="img" tabindex="0" aria-label="@Description(chart)"
+                 data-from="@chart.From.ToUnixTimeSeconds()" data-to="@chart.To.ToUnixTimeSeconds()"
+                 data-max="@Num(chart.Max)" data-unit="@Unit.ToString().ToLowerInvariant()">
+                <path class="chart-grid" d="M0,0 H@(W) M0,@(H / 2) H@(W) M0,@(H) H@(W)" vector-effect="non-scaling-stroke" />
+                @for (var i = 0; i < Lines.Count; i++)
+                {
+                    <path class="chart-line chart-line-@(i + 1)" d="@chart.Series[i].Path" vector-effect="non-scaling-stroke"
+                          data-name="@Lines[i].Name" data-points="@Data(chart, i)" />
+                }
+            </svg>
+            <div class="chart-times" aria-hidden="true">
+                <LocalTime Value="chart.From" Format="HH:mm" /><LocalTime Value="chart.To" Format="HH:mm" />
+            </div>
+        </div>
+        @if (Lines.Count > 1)
+        {
+            <p class="chart-legend">
+                @for (var i = 0; i < Lines.Count; i++)
+                {
+                    <span><i class="chart-key chart-key-@(i + 1)"></i>@Lines[i].Name</span>
+                }
+            </p>
+        }
+    }
+    @if (Note is not null)
+    {
+        <p class="chart-note">@Note</p>
+    }
+</figure>
+
+@code {
+    private const int W = 300, H = 80;
+    private ChartLayout? _layout;
+    private bool _hasOlder;
+
+    /// <param name="Series">Name in the metric history.</param>
+    /// <param name="Name">Label in the legend; needed only when a chart has several lines.</param>
+    public sealed record Line(string Series, string Name = "");
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<Line> Lines { get; set; } = [];
+    [Parameter] public ChartUnit Unit { get; set; }
+    [Parameter] public TimeSpan Range { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>The limit the values run up to, such as the heap size. Without one the top of the scale fits the data.</summary>
+    [Parameter] public double? Max { get; set; }
+
+    [Parameter] public string? Note { get; set; }
+
+    private string Text(double value) => ChartLayout.Format(value, Unit);
+
+    private string Latest => _layout is not { IsEmpty: false } chart ? ""
+        : chart.Series.All(s => s.Current is null) ? "No reading"
+        : string.Join(" / ", chart.Series.Select(s => s.Current is { } v ? Text(v) : "–"))
+            + (Max is { } max && Unit == ChartUnit.Bytes ? $" of {Text(max)}" : "");
+
+    private string Description(ChartLayout chart) => $"{Title}: " + string.Join("; ", Lines.Select((line, i) =>
+        chart.Series[i] is not { Points.Count: > 0 } s ? $"{line.Name} no data".Trim()
+        : $"{line.Name} {(s.Current is { } v ? $"now {Text(v)}" : "no reading now")}, lowest {Text(s.Points.Min(p => p.Value))}, highest {Text(s.Points.Max(p => p.Value))}".Trim()));
+
+    private static string Num(double value) => value.ToString("G6", CultureInfo.InvariantCulture);
+
+    /// <summary>"seconds after the left edge,value" pairs.</summary>
+    private static string Data(ChartLayout chart, int line) => string.Join(' ', chart.Series[line].Points.Select(p =>
+        $"{(p.Timestamp.ToUnixTimeSeconds() - chart.From.ToUnixTimeSeconds()).ToString(CultureInfo.InvariantCulture)},{Num(p.Value)}"));
+
+    protected override void OnParametersSet()
+    {
+        var now = Clock.GetUtcNow();
+        var series = Lines.Select(l => History.Query(l.Series, now - Range)).ToArray();
+        _layout = ChartLayout.Build(series, now, Range, W, H, Unit, Max);
+        _hasOlder = _layout.IsEmpty && Lines.Any(l => History.Query(l.Series, DateTimeOffset.MinValue).Count > 1);
+    }
+}

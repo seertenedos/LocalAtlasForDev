@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1
 FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute AS build
 WORKDIR /src
-COPY global.json LocalAtlas.slnx ./
-COPY src/LocalAtlas.Core/LocalAtlas.Core.csproj src/LocalAtlas.Core/
-COPY src/LocalAtlas.Infrastructure/LocalAtlas.Infrastructure.csproj src/LocalAtlas.Infrastructure/
-COPY src/LocalAtlas.Web/LocalAtlas.Web.csproj src/LocalAtlas.Web/
-RUN dotnet restore src/LocalAtlas.Web/LocalAtlas.Web.csproj
+COPY global.json DbOversight.slnx ./
+COPY src/DbOversight.Core/DbOversight.Core.csproj src/DbOversight.Core/
+COPY src/DbOversight.Infrastructure/DbOversight.Infrastructure.csproj src/DbOversight.Infrastructure/
+COPY src/DbOversight.Web/DbOversight.Web.csproj src/DbOversight.Web/
+RUN dotnet restore src/DbOversight.Web/DbOversight.Web.csproj
 COPY src/ src/
-RUN dotnet publish src/LocalAtlas.Web/LocalAtlas.Web.csproj -c Release -o /out
+RUN dotnet publish src/DbOversight.Web/DbOversight.Web.csproj -c Release -o /out
 
 # MongoDB Database Tools for the Backups page: mongodump and mongorestore, built for this Ubuntu release.
 # They link libgssapi_krb5, which the chiseled runtime lacks, so that library and the ones it pulls in are
@@ -35,10 +35,10 @@ COPY --from=build /out .
 COPY --from=mongotools /opt/mongodb-tools /opt/mongodb-tools
 # Owned by the app user (1654) so a fresh backups volume, which copies this folder, is writable.
 COPY --from=mongotools --chown=1654:1654 /backups /backups
-ENV LocalAtlas__Backups__ToolsDirectory=/opt/mongodb-tools/bin \
-    LocalAtlas__Backups__ToolsLibraryDirectory=/opt/mongodb-tools/lib \
-    LocalAtlas__Backups__Directory=/backups
+ENV DbOversight__Backups__ToolsDirectory=/opt/mongodb-tools/bin \
+    DbOversight__Backups__ToolsLibraryDirectory=/opt/mongodb-tools/lib \
+    DbOversight__Backups__Directory=/backups
 # Not 8080: mongot's health endpoint uses it, and this container shares its network namespace.
 ENV ASPNETCORE_HTTP_PORTS=5080
 EXPOSE 5080
-ENTRYPOINT ["dotnet", "LocalAtlas.Web.dll"]
+ENTRYPOINT ["dotnet", "DbOversight.Web.dll"]
