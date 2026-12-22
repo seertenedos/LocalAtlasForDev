@@ -18,7 +18,7 @@ jobs:
         # runners start near that, so space is freed first. See spike/README.md.
         free_disk: [true]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Free runner disk space
         if: matrix.free_disk
         run: |
