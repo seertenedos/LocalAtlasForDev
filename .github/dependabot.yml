@@ -1,0 +1,48 @@
+# Weekly update pull requests. Updates arrive together, one pull request per list below, except that a new major
+# version of an app package or test tool gets its own, because it is more likely to break something. Nothing merges by itself.
+# Not covered here, because Dependabot can't track it: MONGODB_TOOLS_VERSION in the Dockerfile. The image-scan
+# workflow reports a newer one. The database version in compose.yml is a deliberate choice, so it is left alone too.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups:
+      app-packages:
+        update-types: [minor, patch]
+    ignore:
+      # These follow the .NET version, which moves in one go with TargetFramework and the base images.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+
+  # @playwright/test must match the Playwright container in ci.yml, which reads its version from package.json.
+  - package-ecosystem: npm
+    directory: /tests/e2e
+    schedule: { interval: weekly, day: monday }
+    groups:
+      test-tools:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Base images are pinned by digest, so a rebuilt image (how Ubuntu and .NET ship fixes) shows up as an update.
+  - package-ecosystem: docker
+    directories: ["/", "/.github/trivy"]
+    schedule: { interval: weekly, day: monday }
+    groups:
+      base-images:
+        patterns: ["*"]
+    ignore:
+      # A new .NET version needs TargetFramework changed with it.
+      - dependency-name: "dotnet/*"
+        update-types: ["version-update:semver-major"]
+      # The Ubuntu release must match the runtime image and the MongoDB tools download.
+      - dependency-name: "ubuntu"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

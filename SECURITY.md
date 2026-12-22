@@ -22,3 +22,10 @@ Each image has a signed build provenance attestation. Verify one before you trus
 ```sh
 gh attestation verify oci://ghcr.io/seertenedos/db-oversight:edge --repo seertenedos/db-oversight
 ```
+
+## Updates and scans
+
+- Dependabot opens weekly update pull requests for the app packages, test tools, GitHub Actions and base images.
+- The `image-scan` workflow scans `:latest` and `:edge` every week. It keeps one issue open while there is something to
+  do: a fix is out, MongoDB shipped new Database Tools, or `main` has fixes that no release has. Findings that
+  nobody has fixed yet are listed in the run's log only.
