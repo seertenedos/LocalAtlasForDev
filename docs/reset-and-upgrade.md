@@ -50,8 +50,22 @@ by name instead. Change credentials only with a full reset: the root user is cre
 
 ### Upgrading from LocalAtlasForDev
 
-DB Oversight is the new name of LocalAtlasForDev. Your data, search indexes and backups carry over, and the old
-names of settings still work:
+DB Oversight is the new name of LocalAtlasForDev. **Before you start the new `compose.yml`**, add this line to the
+`.env` next to it:
+
+```
+COMPOSE_PROJECT_NAME=localatlas
+```
+
+Docker names volumes after the Compose project, and the project's name changed. Without the line, Compose reports
+that the ports are in use or starts with an empty database. Your data is not lost: add the line, then run
+`docker compose up -d` again. Skip it if your own project pulls this stack in with `include`, because the volumes
+then carry your project's name.
+
+If `.env` sets `LOCALATLAS_VERSION` to 0.1.0 or an alpha, change it to `latest` or a version from 0.2.0 on: older
+ones exist only at the old image address, `ghcr.io/seertenedos/localatlasfordev`.
+
+The old names of settings still work:
 
 | Old name | New name |
 | --- | --- |
