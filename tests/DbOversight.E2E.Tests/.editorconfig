@@ -1,0 +1,3 @@
+[*.cs]
+# Asks tests with a timeout to pass on a cancellation token, which Playwright's calls don't take. They have time limits of their own.
+dotnet_diagnostic.xUnit1069.severity = none
