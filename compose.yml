@@ -9,12 +9,9 @@ services:
   # owned that namespace, a mongot or mongod crash would replace it and leave the app unreachable until
   # restarted by hand. This container never crashes, so the UI stays up to show what went wrong.
   net:
-    # The database image again, only because it is already downloaded.
-    image: mongodb/mongodb-atlas-local:${MONGODB_VERSION:-9.0.9}
-    entrypoint: ["sleep", "infinity"]
-    init: true
-    healthcheck:
-      disable: true
+    # Kubernetes' own image for this job: about 0.3 MB, one tiny program that sleeps until it is told to stop.
+    # It has no shell. The digest covers every platform, so amd64 and arm64 both work.
+    image: registry.k8s.io/pause:3.10.2@sha256:f548e0e8e3dc1896ca956272154dde3314e8cc4fde0a57577ee9fa1c63f5baf4
     restart: unless-stopped
     # The replica set member is named after this host. Other containers connect to "mongod" through the alias.
     hostname: mongod
