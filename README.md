@@ -7,7 +7,7 @@ local version of what the Atlas UI gives you.
 
 <a href="docs/images/overview.png"><img src="docs/images/overview.png" alt="Overview page: database, search and disk are healthy, and one problem is listed under Why is it slow: a query scans shop.orders without an index"></a>
 
-The Overview says what is wrong and links to the page that fixes it. The screenshots show a made-up shop database.
+The Overview says what is wrong and links to where to look. The screenshots show a made-up shop database.
 
 ## Screenshots
 
