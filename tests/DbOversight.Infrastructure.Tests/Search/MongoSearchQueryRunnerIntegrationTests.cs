@@ -18,9 +18,9 @@ public sealed class MongoSearchQueryRunnerIntegrationTests : IAsyncLifetime
     private MongoSearchIndexCatalog Catalog => new(Client);
     private SearchQueryTester Tester => new(Catalog, new MongoSearchQueryRunner(Client));
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_client is not null)
         {

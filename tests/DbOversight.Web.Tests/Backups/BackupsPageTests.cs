@@ -192,7 +192,7 @@ public class BackupsPageTests : BunitContext
     }
 
     [Fact]
-    public void While_an_operation_runs_its_output_is_shown_and_buttons_are_disabled()
+    public async Task While_an_operation_runs_its_output_is_shown_and_buttons_are_disabled()
     {
         _admin.Collections["app"] = ["items"];
         _store.Add(Manifest("20261220-100000"));
@@ -206,7 +206,7 @@ public class BackupsPageTests : BunitContext
         Assert.True(cut.Find("#bk-create").HasAttribute("disabled"));
         Assert.True(cut.Find("[data-action='restore']").HasAttribute("disabled"));
         release.Set();
-        task.Wait(TimeSpan.FromSeconds(10));
+        await task.WaitAsync(TimeSpan.FromSeconds(10), Xunit.TestContext.Current.CancellationToken);
         cut.WaitForAssertion(() => Assert.False(cut.Find("#bk-create").HasAttribute("disabled")));
     }
 

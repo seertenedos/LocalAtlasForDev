@@ -18,9 +18,9 @@ public sealed class MongoSearchIndexCatalogIntegrationTests : IAsyncLifetime
     private MongoClient Client => _client ??= new MongoClient(IntegrationFactAttribute.ConnectionString);
     private MongoSearchIndexCatalog Catalog => new(Client);
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_client is not null)
         {

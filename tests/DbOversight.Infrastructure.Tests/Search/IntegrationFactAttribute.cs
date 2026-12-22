@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace DbOversight.Infrastructure.Tests.Search;
 
 /// <summary>
@@ -10,7 +12,8 @@ public sealed class IntegrationFactAttribute : FactAttribute
 
     public static string? ConnectionString => Environment.GetEnvironmentVariable(Variable);
 
-    public IntegrationFactAttribute()
+    public IntegrationFactAttribute([CallerFilePath] string? file = null, [CallerLineNumber] int line = -1)
+        : base(file, line)
     {
         if (string.IsNullOrWhiteSpace(ConnectionString))
         {

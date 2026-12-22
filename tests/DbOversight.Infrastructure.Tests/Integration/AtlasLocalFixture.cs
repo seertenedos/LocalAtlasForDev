@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using DbOversight.Infrastructure.Mongo;
@@ -11,7 +12,8 @@ namespace DbOversight.Infrastructure.Tests.Integration;
 /// </summary>
 public sealed class IntegrationFactAttribute : FactAttribute
 {
-    public IntegrationFactAttribute()
+    public IntegrationFactAttribute([CallerFilePath] string? file = null, [CallerLineNumber] int line = -1)
+        : base(file, line)
     {
         if (Environment.GetEnvironmentVariable("DB_OVERSIGHT_INTEGRATION") != "1")
         {
@@ -32,14 +34,13 @@ public sealed class AtlasLocalFixture : IAsyncLifetime
     public MongoOptions Options { get; private set; } = new();
     public IMongoClient Client { get; private set; } = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         if (Environment.GetEnvironmentVariable("DB_OVERSIGHT_INTEGRATION") != "1")
         {
             return;
         }
-        _container = new ContainerBuilder()
-            .WithImage(Image)
+        _container = new ContainerBuilder(Image)
             .WithEnvironment("MONGODB_INITDB_ROOT_USERNAME", User)
             .WithEnvironment("MONGODB_INITDB_ROOT_PASSWORD", Password)
             .WithEnvironment("JDK_JAVA_OPTIONS", "-Xms256m -Xmx256m")
@@ -64,7 +65,7 @@ public sealed class AtlasLocalFixture : IAsyncLifetime
     public IMongoClient OtherClient() =>
         new MongoClient(new MongoOptions { Host = Options.Host, Port = Options.Port, User = User, Password = Password, ApplicationName = "SomeDevApp" }.ToClientSettings());
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_container is not null)
         {
