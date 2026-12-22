@@ -103,6 +103,9 @@ jobs:
       - name: Inspect published static assets in the image
         run: |
           c=$(docker create localatlas-app)
+          # The bundled MongoDB Database Tools must ship with their licence.
+          docker cp "$c:/opt/mongodb-tools/LICENSE.md" - >/dev/null
+          docker cp "$c:/opt/mongodb-tools/THIRD-PARTY-NOTICES" - >/dev/null
           docker cp "$c:/app/wwwroot" - | tar -t | head -40 || true
           docker cp "$c:/app/LocalAtlas.Web.staticwebassets.endpoints.json" - | tar -tv || true
           docker rm "$c"

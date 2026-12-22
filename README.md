@@ -1,9 +1,13 @@
 # LocalAtlasForDev
 
-Oversight for a local MongoDB 9 with Search, for development. Compose brings up MongoDB and mongot
-(`mongodb/mongodb-atlas-local`) and the LocalAtlas app, which manages search indexes and shows
-health, slow queries, index advice, and backup and restore that keeps search index definitions: a small,
-local version of what the Atlas UI gives you.
+An independent, unofficial tool for developing against MongoDB® with Search on your own machine, before you deploy to
+MongoDB Atlas or another environment. Compose brings up MongoDB and mongot, using MongoDB's own
+`mongodb/mongodb-atlas-local` image, and the LocalAtlas app, which manages search indexes and shows health, slow
+queries, index advice, and backup and restore that keeps search index definitions.
+
+> [!IMPORTANT]
+> **This project is not a MongoDB product.** It is independent work, not affiliated with, endorsed by or sponsored by
+> MongoDB, Inc., and it is not part of MongoDB Atlas. See [Trademarks](#trademarks).
 
 <a href="docs/images/overview.png"><img src="docs/images/overview.png" alt="Overview page: database, search and disk are healthy, and one problem is listed under Why is it slow: a query scans shop.orders without an index"></a>
 
@@ -151,3 +155,13 @@ atlas-local image with Testcontainers and run only with Docker and `LOCALATLAS_I
 
 Adding this stack to another project: [docs/adopting.md](docs/adopting.md). Starting over and upgrading:
 [docs/reset-and-upgrade.md](docs/reset-and-upgrade.md). Backups: [docs/backups.md](docs/backups.md). The compose layout was chosen in `spike/`; see `spike/README.md`.
+
+## Trademarks
+
+MongoDB, MongoDB Atlas, Atlas Search and MongoDB Compass are trademarks or registered trademarks of MongoDB, Inc. This
+project uses those names to say which software it works with. It has no connection with MongoDB, Inc., which does
+not provide, review or support it. The MongoDB server and search engine it runs come from MongoDB's own image and are
+covered by MongoDB's licence terms, not by this project. The app image also contains MongoDB's Database Tools
+(`mongodump` and `mongorestore`) under the Apache License 2.0.
+
+Please report problems with this project [here](https://github.com/seertenedos/LocalAtlasForDev/issues), not to MongoDB.

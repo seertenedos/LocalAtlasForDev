@@ -21,6 +21,7 @@ RUN apt-get update \
  && curl -fsSL "https://fastdl.mongodb.org/tools/db/mongodb-database-tools-ubuntu2604-${arch}-${MONGODB_TOOLS_VERSION}.tgz" | tar -xz -C /tmp \
  && mkdir -p /opt/mongodb-tools/bin /opt/mongodb-tools/lib /backups \
  && cp /tmp/mongodb-database-tools-*/bin/mongodump /tmp/mongodb-database-tools-*/bin/mongorestore /opt/mongodb-tools/bin/ \
+ && cp /tmp/mongodb-database-tools-*/LICENSE.md /tmp/mongodb-database-tools-*/THIRD-PARTY-NOTICES /opt/mongodb-tools/ \
  && ldd /opt/mongodb-tools/bin/mongodump /opt/mongodb-tools/bin/mongorestore \
     | awk '/=>/ { print $3 }' \
     | grep -vE '/(libc|libm|libpthread|libdl|librt|libresolv|ld-linux[^/]*)\.so' \
